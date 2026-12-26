@@ -1,0 +1,19 @@
+package routes
+
+import (
+    "go.laravel.com/routing"
+
+    "plugins/admin/middleware"
+    "plugins/[[.Plugin]]/handlers"
+)
+
+func mount[[.Name]](router *routing.Router) {
+    group:=router.Prefix("/[[.Plugin]]/[[.Route]]").Name("[[.Permission]].").
+        Middleware(middleware.Authenticate{},middleware.OperationLog{},middleware.Permission{})
+    h:=handlers.[[.Name]]{}
+    group.Get("",h.Index).Name("index")
+    group.Get("/{id}",h.Show).Name("show")
+    group.Post("",h.Store).Name("store")
+    group.Put("/{id}",h.Update).Name("update")
+    group.Delete("/{id}",h.Destroy).Name("destroy")
+}

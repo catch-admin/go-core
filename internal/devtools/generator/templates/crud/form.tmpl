@@ -1,0 +1,50 @@
+<script setup lang="ts">
+  import { reactive } from 'vue'
+  import { ElMessage, type FormRules } from 'element-plus'
+  import type { FormItem } from '@/components/core/forms/admin-form/index.vue'
+  import AdminFormDialog from '@/components/core/forms/admin-form-dialog/index.vue'
+  import { create, update, type Item, type Input } from '../../api/[[.Page]]'
+
+  const { item } = defineProps<{ item: Item | null }>()
+  const emit = defineEmits<{ saved: []; closed: [] }>()
+  const title = '[[js .Title]]'
+  const form = reactive<Required<Input>>({
+[[range .Fields]][[if .Write]]    [[.Name]]: [[if .Read]]item?.[[.Name]] ?? [[end]][[.Initial]],
+[[end]][[end]]  })
+[[if .HasOptionalWriteOnly]]  const changed = new Set<keyof Input>()
+[[end]]  const rules: FormRules<Input> = {
+[[range .Fields]][[if and .Write .Required]]    [[.Name]]: [{ required: [[if .CreateOnly]]!item[[else]]true[[end]], message: '请填写[[js .Label]]', trigger: 'blur' }],
+[[end]][[end]]  }
+  const items: FormItem[] = [
+[[range .Fields]][[if .Write]]    { key: '[[.Name]]', label: '[[js .Label]]', [[if .CreateOnly]]hidden: !!item, [[end]]type: '[[if eq .Form "textarea"]]input[[else]][[.Form]][[end]]'[[if or .OptionalWriteOnly (eq .Form "number") .NumericSwitch (eq .Form "textarea") .Length]], props: {
+      [[if .OptionalWriteOnly]][[if eq .GoType "string"]]onInput[[else]]onChange[[end]]: () => changed.add('[[.Name]]'),
+      [[end]][[if eq .Form "number"]]precision: 0[[else if .NumericSwitch]]activeValue: 1, inactiveValue: 2[[else if eq .Form "textarea"]]type: 'textarea', rows: 4[[if .Length]], maxlength: [[.Length]][[end]][[else if .Length]]maxlength: [[.Length]][[end]]
+    }[[end]] },
+[[end]][[end]]  ]
+
+  async function save() {
+[[if or .CreateOnly .HasOptionalWriteOnly]]    if (item) {
+      await update(item.id, {
+[[range .Editable]][[if .OptionalWriteOnly]]        ...(changed.has('[[.Name]]') ? { [[.Name]]: form.[[.Name]][[if eq .GoType "string"]] ?? null[[end]] } : {}),
+[[else]]        [[.Name]]: form.[[.Name]],
+[[end]][[end]]      })
+    } else {
+      await create(form)
+    }
+[[else]]    if (item) await update(item.id, form)
+    else await create(form)
+[[end]]    ElMessage.success('保存成功')
+  }
+</script>
+
+<template>
+  <AdminFormDialog
+    :title="(item ? '编辑' : '新增') + title"
+    :form="form"
+    :items="items"
+    :rules="rules"
+    :submit="save"
+    @saved="emit('saved')"
+    @closed="emit('closed')"
+  />
+</template>

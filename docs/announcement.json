@@ -1,0 +1,12 @@
+{
+  "name": "Item",
+  "title": "公告管理",
+  "table": "announcement_items",
+  "route": "items",
+  "fields": [
+    {"name": "title", "label": "标题", "type": "string", "length": 200, "required": true, "search": "like"},
+    {"name": "content", "label": "正文", "type": "text", "form": "textarea", "required": true, "list": false},
+    {"name": "published", "label": "已发布", "type": "boolean", "search": "eq"}
+  ],
+  "features": {"deletedAt": true}
+}

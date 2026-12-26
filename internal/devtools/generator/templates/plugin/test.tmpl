@@ -1,0 +1,23 @@
+package tests
+
+import (
+	"testing"
+
+	"go.catchadmin.com/catchadmin/plugin"
+	subject "plugins/[[.ID]]"
+)
+
+func TestPluginEntry(t *testing.T) {
+	entry := subject.Entry()
+	entries := []plugin.Entry{entry}
+	if _, required := entry.Manifest.Requires["admin"]; required {
+		entries = append(entries, plugin.Entry{Manifest: plugin.Manifest{ID: "admin", Version: "1.0.0"}})
+	}
+	catalog, err := plugin.NewCatalog(entries...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !catalog.Has("[[.ID]]") {
+		t.Fatalf("unexpected plugin ID %q", entry.Manifest.ID)
+	}
+}

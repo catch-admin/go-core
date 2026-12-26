@@ -1,0 +1,9 @@
+# [[.Title]]
+
+在 `plugins/plugins.go` 导入 `plugins/[[.ID]]`，将 `[[.ID]].Entry()` 加入 `All()` 返回的插件清单。已使用 `--register` 时跳过此步。
+
+插件根目录的 `plugin.go` 负责注册，`operations.go` 中的 `operations()` 集中声明接口契约。`catch:make:crud` 将每个资源的五条契约追加到这里。
+
+在 [中文](lang/zh-CN.json) 和 [英文](lang/en.json) 文件中使用相同的相对键，例如 `record.not_found`。Core 和 Vue 加载时都会添加 `[[.ID]].` 前缀。在 [错误包]([[.ID]]err/errors.go) 中定义具名错误，Handler 通过 `return api.Fail([[.ID]]err.RecordNotFound)` 返回 404。请求用 `Accept-Language` 选择语言。变量写作 `:name`。修改语言文件后重新编译宿主并构建前端。
+
+在宿主根目录运行 `go -C plugins test ./[[.ID]]/...`。注册后可用 `laravel catch:inspect --plugin=[[.ID]] --json` 查看声明。

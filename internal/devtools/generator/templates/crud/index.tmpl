@@ -1,0 +1,108 @@
+<script setup lang="ts">
+  import { ref } from 'vue'
+  import { ElButton, ElDialog, ElDescriptions, ElDescriptionsItem } from 'element-plus'
+  import AdminSearchBar, { type SearchFormItem } from '@/components/core/forms/admin-search-bar/index.vue'
+  import TableActionButton from '@/components/core/forms/table-action-button/index.vue'
+  import AdminTablePanel from '@/components/core/tables/admin-table-panel/index.vue'
+  import { useAction } from '@/hooks/core/useAction'
+  import { useFormDialog } from '@/hooks/core/useFormDialog'
+  import { useRowAction } from '@/hooks/core/useRowAction'
+  import { useTable } from '@/hooks/core/useTable'
+  import { list, show, destroy, type Item, type Filters } from '../../api/[[.Page]]'
+  import ItemForm from './form.vue'
+
+  defineOptions({ name: '[[.Menu]]' })
+
+  const title = '[[js .Title]]'
+  const { hasAction } = useAction()
+  const filters = ref<Filters>({})
+  const searchItems: SearchFormItem[] = [
+[[range .Fields]][[if .Search]]    { key: '[[.Name]]', label: '[[js .Label]]', [[if .NumericSwitch]]type: 'select', props: { clearable: true, options: [{ value: 1, label: '启用' }, { value: 2, label: '禁用' }] }[[else if eq .Type "boolean"]]type: 'select', props: { clearable: true, options: [{ value: true, label: '是' }, { value: false, label: '否' }] }[[else if eq .Type "int"]]type: 'number', props: { precision: 0 }[[else]]type: 'input', props: { clearable: true }[[end]] },
+[[end]][[end]]  ]
+  const { visible, data, isEdit, openCreate, openEdit, close } = useFormDialog<Item>()
+  const { run, pending, isPending } = useRowAction<number>()
+  const { data: detail, openEdit: showDetail, close: closeDetail } = useFormDialog<Item>()
+  const {
+    tableProps, columnChecks, search, resetSearchParams, refreshData,
+    refreshCreate, refreshUpdate, refreshRemove
+  } = useTable({
+    core: {
+      apiFn: list,
+      apiParams: { size: 20 },
+      columnsFactory: () => [
+        { prop: 'id', label: 'ID', width: 80 },
+[[range .Fields]][[if .Show]]        { prop: '[[.Name]]', label: '[[js .Label]]', minWidth: 120, showOverflowTooltip: true[[if .NumericSwitch]], formatter: row => row.[[.Name]] === 1 ? '启用' : '禁用'[[else if eq .Type "boolean"]], formatter: row => row.[[.Name]] ? '是' : '否'[[end]] },
+[[end]][[end]]        { prop: 'operation', label: '操作', fixed: 'right', width: 140, useSlot: true }
+      ]
+    }
+  })
+
+  function remove(row: Item) {
+    return run(row.id, {
+      name: 'delete',
+      confirm: { title: '删除' + title, action: '删除', message: `确认删除编号 ${row.id} 的记录吗？` },
+      request: destroy,
+      success: '已删除',
+      onSuccess: refreshRemove
+    })
+  }
+</script>
+
+<template>
+  <div class="admin-full-height">
+    <AdminSearchBar
+      v-if="searchItems.length"
+      v-model="filters"
+      :items="searchItems"
+      search-on-enter
+      @search="search"
+      @reset="resetSearchParams"
+    />
+    <AdminTablePanel
+      v-bind="tableProps"
+      v-model:column-checks="columnChecks"
+      error-text="列表加载失败，请刷新重试"
+      empty-text="暂无符合条件的记录"
+      @refresh="refreshData"
+    >
+      <template #toolbar>
+        <ElButton v-if="hasAction('[[.Permission]].store')" type="primary" @click="openCreate()">
+          新增{{ title }}
+        </ElButton>
+      </template>
+      <template #operation="{ row }">
+        <div class="inline-flex items-center gap-2">
+          <TableActionButton
+            v-if="hasAction('[[.Permission]].show')"
+            type="view"
+            title="详情"
+            compact
+            @click="showDetail((signal) => show(row.id, signal))"
+          />
+          <TableActionButton v-if="hasAction('[[.Permission]].update')" type="edit" title="编辑" compact @click="openEdit(row)" />
+          <TableActionButton
+            v-if="hasAction('[[.Permission]].destroy')"
+            type="delete"
+            title="删除"
+            compact
+            :disabled="pending"
+            :loading="isPending(row.id, 'delete')"
+            @click="remove(row)"
+          />
+        </div>
+      </template>
+    </AdminTablePanel>
+    <ElDialog v-if="detail" :model-value="true" :title="title + '详情'" @closed="closeDetail">
+      <ElDescriptions :column="1" border>
+        <ElDescriptionsItem label="ID">{{ detail.id }}</ElDescriptionsItem>
+[[range .Fields]][[if .Read]]        <ElDescriptionsItem label="[[html .Label]]">{{ detail.[[.Name]][[if .NumericSwitch]] === 1 ? '启用' : '禁用'[[else if eq .Type "boolean"]] ? '是' : '否'[[end]] }}</ElDescriptionsItem>
+[[end]][[end]]      </ElDescriptions>
+    </ElDialog>
+    <ItemForm
+      v-if="visible"
+      :item="data"
+      @closed="close"
+      @saved="isEdit ? refreshUpdate() : refreshCreate()"
+    />
+  </div>
+</template>

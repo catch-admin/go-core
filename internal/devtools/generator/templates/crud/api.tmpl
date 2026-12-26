@@ -1,0 +1,20 @@
+import { adminRequest } from '@/utils/http'
+import type { Operations } from '../types/api.generated'
+
+export type Item = Operations['[[.Permission]].show']['response']['data']
+export type Input = Operations['[[.Permission]].store']['body']
+export type UpdateInput = Operations['[[.Permission]].update']['body'][[if .CreateOnly]] & {
+[[range .CreateOnly]]  [[.Name]]?: never
+[[end]]}[[end]]
+export type Filters = Operations['[[.Permission]].index']['query']
+
+const url = '/[[.Plugin]]/[[.Route]]'
+
+export const list = (params: Api.Common.CommonSearchParams & Filters, signal?: AbortSignal) =>
+  adminRequest.page<Item>({ url, params, signal })
+export const show = (id: number, signal?: AbortSignal) =>
+  adminRequest.get<Item>({ url: `${url}/${id}`, signal })
+export const create = (data: Input) => adminRequest.post<Item>({ url, data })
+export const update = (id: number, data: UpdateInput) =>
+  adminRequest.put<Item>({ url: `${url}/${id}`, data })
+export const destroy = (id: number) => adminRequest.del<void>({ url: `${url}/${id}` })

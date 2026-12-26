@@ -1,0 +1,60 @@
+package requests
+
+import (
+    "go.catchadmin.com/catchadmin/api"
+    [[if .Filters]]"go.laravel.com/model"[[end]]
+    "go.laravel.com/validation"
+    [[if .Validation]]"go.laravel.com/validation/rule"[[end]]
+
+    "plugins/[[.Plugin]]/models"
+)
+
+type [[.Name]]Filters struct {
+    api.PageParams
+    [[range .Filters]][[.GoName]] *[[.GoType]] `json:"[[.Name]]"`
+    [[end]]}
+[[if .Filters]]
+func (f [[.Name]]Filters) Apply(q *model.Builder[models.[[.Name]]]) *model.Builder[models.[[.Name]]] {
+    [[range .Filters]]if f.[[.GoName]] != nil {
+        [[if eq .Search "like"]]q = q.WhereContains("[[.Name]]", *f.[[.GoName]])[[else]]q = q.WhereEq("[[.Name]]", *f.[[.GoName]])[[end]]
+    }
+    [[end]]return q
+}
+[[end]]
+
+[[define "fields"]][[range .]][[.GoName]] [[if .Sometimes]]validation.Sometimes[ [[if eq .GoType "string"]]*[[end]][[.GoType]] ][[else]][[.GoType]][[end]] `json:"[[.Name]][[if not .Required]],omitzero[[end]]"`
+[[end]][[end]]
+[[define "rules"]][[range .]][[if or .Required .Length .NumericSwitch]]rule.Field(&f.[[.GoName]][[if .Required]], rule.Bail, rule.Required[[end]][[if .Length]], rule.Max([[.Length]])[[end]][[if .NumericSwitch]], rule.In(1,2)[[end]]),
+[[end]][[end]][[end]]
+[[define "apply"]][[range .]][[if .Sometimes]]if f.[[.GoName]].Present {
+    [[if eq .GoType "string"]]item.[[.GoName]] = ""
+    if f.[[.GoName]].Value != nil {
+        item.[[.GoName]] = *f.[[.GoName]].Value
+    }[[else]]item.[[.GoName]]=f.[[.GoName]].Value[[end]]
+}
+[[else]]item.[[.GoName]]=f.[[.GoName]]
+[[end]][[end]][[end]]
+type [[.UpdateForm]] struct {
+    [[template "fields" .Editable]]}
+
+func (f *[[.UpdateForm]]) Rules() validation.Rules {
+    return validation.For(f,
+        [[template "rules" .Editable]])
+}
+
+func (f [[.UpdateForm]]) Apply(item *models.[[.Name]]) {
+    [[template "apply" .Editable]]}
+[[if .CreateOnly]]
+type [[.StoreForm]] struct {
+    [[.UpdateForm]]
+    [[template "fields" .CreateOnly]]}
+
+func (f *[[.StoreForm]]) Rules() validation.Rules {
+    return validation.For(f,
+        [[template "rules" .CreateOnly]])
+}
+
+func (f [[.StoreForm]]) Apply(item *models.[[.Name]]) {
+    f.[[.UpdateForm]].Apply(item)
+    [[template "apply" .CreateOnly]]}
+[[end]]

@@ -1,0 +1,71 @@
+package tests
+
+import (
+    "fmt"
+    "testing"
+
+    "go.catchadmin.com/catchadmin"
+    "go.catchadmin.com/catchadmin/tests/testapp"
+    laravel "go.laravel.com"
+    "go.laravel.com/db"
+    "go.laravel.com/laraveltest"
+
+    subject "plugins/[[.Plugin]]"
+    "plugins/admin"
+    "plugins/admin/tests/admintest"
+)
+
+[[$edit := index .Editable 0]]func Test[[.Name]]CRUD(t *testing.T){
+    c:=testapp.New(t, laravel.Options{
+        Packages: []laravel.Package{catchadmin.ServiceProvider(admin.Entry(),subject.Entry())},
+    }, laraveltest.FakeDisk("public"), laraveltest.Env(map[string]string{"CATCHADMIN_ROUTE_PREFIX":"/admin"}))
+    c.Command("catch:plugin:enable admin").AssertSuccessful()
+    c.Command("catch:plugin:enable [[.Plugin]]").AssertSuccessful()
+    const path="/admin/[[.Plugin]]/[[.Route]]"
+    c.GetJSON(path).AssertUnauthorized()
+
+    const password="test-manager-password"
+    admintest.Create(c,"manager",password).AssertSuccessful()
+    if _, err := db.Table("admin").WhereEq("username", "manager").Update(c.Context(), db.Values{"is_super_admin": true}); err != nil { t.Fatal(err) }
+    client:=c.WithToken(admintest.Login(t,c,"manager",password))
+    client.GetJSON(path).AssertForbidden()
+
+    client=c.WithToken(admintest.Login(t,c,"manager",password))
+    client.PostJSON(path,map[string]any{"[[$edit.Name]]":[]string{"invalid"}}).AssertUnprocessable()
+
+    input:=map[string]any{
+        [[range .Fields]][[if .Write]]"[[.Name]]":[[.Example]],
+        [[end]][[end]]
+    }
+    item:=client.PostJSON(path,input).AssertOK().AssertJSONPath("code",200).JSON[struct{
+        Data struct{ID int64 `json:"id"`} `json:"data"`
+    }]()
+    detail:=fmt.Sprintf("%s/%d",path,item.Data.ID)
+    client.GetJSON(path).AssertOK().AssertJSONPath("total",1).AssertJSONPath("current",1).AssertJSONPath("size",20)
+    client.GetJSON(path+"?current=2&size=1").AssertOK().AssertJSONCount("data",0).AssertJSONPath("total",1)
+    [[range .Filters]][[if and .Write (eq .Search "like")]]client.GetJSON(path+"?[[.Name]]=%25").AssertOK().AssertJSONPath("total",0)
+    client.GetJSON(path+"?[[.Name]]=_").AssertOK().AssertJSONPath("total",0)
+    [[end]][[end]]client.GetJSON(detail).AssertOK().AssertJSONMissingPath("data.deleted_at")
+    [[range .Fields]][[if not .Read]]client.GetJSON(detail).AssertOK().AssertJSONMissingPath("data.[[.Name]]")
+    [[end]][[end]][[range .CreateOnly]]delete(input,"[[.Name]]")
+    [[end]][[if .Preserved]]client.PutJSON(detail,map[string]any{
+        [[range .Editable]][[if .Required]]"[[.Name]]":[[.Example]],
+        [[end]][[end]]}).AssertOK().AssertJSONPath("code",200)
+    c.AssertDatabaseHas("[[.Table]]",db.Values{"id":item.Data.ID,
+        [[range .Preserved]]"[[.Name]]":[[.Example]],
+        [[end]]})
+    [[end]][[if not $edit.NumericSwitch]]input["[[$edit.Name]]"]=[[if eq $edit.Type "int"]]2[[else if eq $edit.Type "boolean"]]false[[else]]"B"[[end]]
+    [[end]][[range .Editable]][[if .NumericSwitch]]input["[[.Name]]"]=1
+    [[end]][[end]]client.PutJSON(detail,input).AssertOK().AssertJSONPath("code",200)
+    c.AssertDatabaseHas("[[.Table]]",db.Values{"id":item.Data.ID,
+        [[range .Editable]][[if or .NumericSwitch (eq .Name $edit.Name)]]"[[.Name]]":input["[[.Name]]"],
+        [[end]][[end]]})
+    [[if $edit.Read]]client.GetJSON(detail).AssertOK().AssertJSONPath("data.[[$edit.Name]]",input["[[$edit.Name]]"])[[end]]
+    [[range .CreateOnly]][[if .Read]]client.GetJSON(detail).AssertOK().AssertJSONPath("data.[[.Name]]",[[.Example]])
+    [[end]][[end]]client.DeleteJSON(detail).AssertOK().AssertJSONPath("code",200)
+    c.AssertDatabaseMissing("[[.Table]]",db.Values{"id":item.Data.ID})
+    client.GetJSON(detail).AssertNotFound()
+    [[range .Fields]][[if and .Write (not .Required)]]delete(input,"[[.Name]]")
+    [[else if .CreateOnly]]input["[[.Name]]"]=[[.Example]]
+    [[end]][[end]]client.PostJSON(path,input).AssertOK().AssertJSONPath("code",200)[[range .Fields]][[if and .Read .Write .NumericSwitch (not .Required)]].AssertJSONPath("data.[[.Name]]",1)[[end]][[end]]
+}

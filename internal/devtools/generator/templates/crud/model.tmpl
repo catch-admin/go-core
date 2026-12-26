@@ -1,0 +1,19 @@
+package models
+
+import (
+    "time"
+
+    "go.laravel.com/model"
+)
+
+type [[.Name]] struct {
+    model.Model
+
+    ID int64 `json:"id"`
+    [[range .Fields]][[.GoName]] [[.GoType]] `json:"[[if .Read]][[.Name]][[else]]-[[end]]"`
+    [[end]]CreatedAt time.Time `json:"created_at"`
+    UpdatedAt time.Time `json:"updated_at"`
+    [[if .Features.DeletedAt]]DeletedAt *time.Time `json:"-"`[[end]]
+}
+
+func ([[.Name]]) TableName() string { return "[[.Table]]" }

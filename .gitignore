@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+*.log
+*.test
+coverage.out
+/.idea/
+/.vscode/
+/go.work
+/go.work.sum

@@ -1,0 +1,96 @@
+name: Core CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go build -mod=readonly ./...
+      - run: go vet -mod=readonly ./...
+      - name: Check installation in a standalone host
+        shell: bash
+        run: |
+          module=go.catchadmin.com/catchadmin
+          cd "$(mktemp -d)"
+          go mod init example.com/core-check
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
+            go get "$module@$GITHUB_REF_NAME"
+            test "$(go list -m -f '{{.Version}}' "$module")" = "$GITHUB_REF_NAME"
+          else
+            go mod edit -replace="$module=$GITHUB_WORKSPACE"
+            go mod edit -require="$module@v0.0.0"
+          fi
+          cat > main.go <<'GO'
+          package main
+
+          import (
+              "go.catchadmin.com/catchadmin"
+              laravel "go.laravel.com"
+          )
+
+          func main() {
+              laravel.Run(laravel.Options{Packages: []laravel.Package{catchadmin.ServiceProvider()}})
+          }
+          GO
+          go build -mod=mod -o host .
+          ./host catch:install --help | grep -F -- '--skip-frontend'
+
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: catchadmin
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U catchadmin -h 127.0.0.1"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://catchadmin:ci@127.0.0.1:5432/catchadmin?sslmode=disable
+    steps: &tests
+      - *checkout
+      - *setup-go
+      - run: go test -mod=readonly -race -count=1 ./...
+
+  mysql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: catchadmin
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1"
+          --health-interval 5s --health-timeout 5s --health-retries 24
+    env:
+      DATABASE_URL: mysql://root:ci@127.0.0.1:3306/catchadmin
+    steps: *tests

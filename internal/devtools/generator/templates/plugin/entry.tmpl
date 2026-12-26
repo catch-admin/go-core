@@ -1,0 +1,23 @@
+package [[.ID]]
+
+import (
+	"embed"
+
+	"go.catchadmin.com/catchadmin/plugin"
+)
+
+//go:embed lang/*.json
+var locales embed.FS
+
+func Entry() plugin.Entry {
+	entry := plugin.Entry{
+		Manifest: plugin.Manifest{
+			ID: "[[.ID]]", Title: [[printf "%q" .Title]], Version: "1.0.0", Core: "[[.Core]]",
+		},
+		Plugin: plugin.Definition{
+			Operations: operations(),
+			Locales: locales,
+		},
+	}
+	return entry
+}

@@ -1,0 +1,10 @@
+// Package [[.ID]]err defines public errors for the [[.ID]] plugin.
+package [[.ID]]err
+
+import (
+	"net/http"
+
+	"go.catchadmin.com/catchadmin/api"
+)
+
+var RecordNotFound = api.NewError(http.StatusNotFound, "[[.ID]].record.not_found")

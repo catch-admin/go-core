@@ -1,0 +1,22 @@
+package [[.Plugin]]
+
+import "go.catchadmin.com/catchadmin/plugin"
+
+func register[[.Name]](entry *plugin.Entry) {
+    const prefix = "[[.Permission]]."
+    menu := plugin.Menu{
+        Name:"[[.Menu]]", Title:[[printf "%q" .Title]], Path:"/[[.Plugin]]/[[.Route]]",
+        Component:"/plugins/[[.Plugin]]/[[.Page]]",
+        Actions: []plugin.MenuAction{
+            {Title:"查看列表",Permission:prefix+"index"},
+            {Title:"查看详情",Permission:prefix+"show"},
+            {Title:"新增",Permission:prefix+"store"},
+            {Title:"编辑",Permission:prefix+"update"},
+            {Title:"删除",Permission:prefix+"destroy"},
+        },
+    }
+    entry.Manifest.Menus=append(entry.Manifest.Menus,menu)
+    for _, action:=range menu.Actions {
+        entry.Manifest.Permissions=append(entry.Manifest.Permissions,action.Permission)
+    }
+}

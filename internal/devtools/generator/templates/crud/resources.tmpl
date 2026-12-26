@@ -1,0 +1,19 @@
+package [[.Plugin]]
+
+import (
+    "go.catchadmin.com/catchadmin/plugin"
+
+    "plugins/[[.Plugin]]/database/migrations"
+    "plugins/[[.Plugin]]/routes"
+)
+
+func registerResources(entry *plugin.Entry) {
+    if entry.Manifest.Requires == nil {
+        entry.Manifest.Requires = make(map[string]string)
+    }
+    if _,declared := entry.Manifest.Requires["admin"]; !declared {
+        entry.Manifest.Requires["admin"] = "^1.0.0"
+    }
+    entry.Plugin.Routes = routes.Admin
+    entry.Plugin.Migrations = migrations.All
+}
