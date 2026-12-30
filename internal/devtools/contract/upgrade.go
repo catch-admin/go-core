@@ -21,9 +21,6 @@ func comparePlugin(r *report.Report, id string, old, now pluginRelease, base rel
 	if to.LessThan(from) {
 		r.Fail("version_downgrade", id, old.Version+" -> "+now.Version)
 	}
-	if old.Core != now.Core && !compatible(base.Core, now.Core) {
-		r.Fail("core_incompatible", id, "Previous core "+base.Core+" does not satisfy "+now.Core)
-	}
 	for dependency, constraint := range now.Requires {
 		if _, ok := old.Requires[dependency]; !ok {
 			r.Fail("dependency_added", id, "New dependency: "+dependency+" "+constraint)
@@ -81,9 +78,6 @@ func comparePlugin(r *report.Report, id string, old, now pluginRelease, base rel
 }
 
 func compatible(version, constraint string) bool {
-	if constraint == "" {
-		return true
-	}
 	v, err := semver.NewVersion(version)
 	if err != nil {
 		return false

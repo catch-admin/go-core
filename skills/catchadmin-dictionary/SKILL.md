@@ -5,7 +5,7 @@ description: 将 CatchAdmin 业务字段接入 System 数据字典，处理选�
 
 # 使用业务字典
 
-确认选项可以向已登录的管理员共享，再使用 System 数据字典。敏感选项应通过单独授权的接口读取，避免录入共享字典。接入前确认 System 已启用，在业务插件的 `Manifest.Requires` 中直接声明 `system`。
+确认选项可以向已登录的管理员共享，再使用 System 数据字典。敏感选项应通过单独授权的接口读取，避免录入共享字典。接入前确认 System 已启用，在业务插件的 `Manifest.Requires` 或 `Manifest.Dependencies.Plugins` 中直接声明 `system`。
 
 ## 读写规则
 

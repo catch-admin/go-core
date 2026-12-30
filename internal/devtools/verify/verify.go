@@ -70,10 +70,14 @@ func (check *Check) runVerification(ctx context.Context, root string, contracts 
 	v.step("contracts", ".").finish(r.Issues)
 	for _, item := range contracts {
 		base := path.Join("plugins", item.Entry.Manifest.ID)
-		before := len(r.Issues)
 		step := v.step("permissions", base)
-		check.verifyButtons(src, base)
-		step.finish(r.Issues[before:])
+		if _, err := fs.Stat(src.FS, path.Join(base, "web")); errors.Is(err, fs.ErrNotExist) {
+			step.skip("Plugin has no web directory")
+		} else {
+			before := len(r.Issues)
+			check.verifyButtons(src, base)
+			step.finish(r.Issues[before:])
+		}
 
 		step = v.step("api_types", base)
 		verifyTypes(src, step, item)
@@ -109,7 +113,6 @@ func (check *Check) runVerification(ctx context.Context, root string, contracts 
 
 func (v *verification) planGo(root *os.Root, id string) {
 	host := project.HasFile(root, "go.mod")
-	separate := project.HasFile(root, "plugins/go.mod")
 	if host {
 		v.step("go_build", ".", "go", "build", "-o", os.DevNull, "./...")
 	} else {
@@ -122,62 +125,52 @@ func (v *verification) planGo(root *os.Root, id string) {
 	if id == "" && host {
 		check(".", "./...")
 	}
-	if id == "" && project.HasFile(root, "core/go.mod") {
-		check("core", "./...")
-	}
-	if separate {
+	if project.HasFile(root, "plugins/go.mod") {
 		check("plugins", "./"+path.Join(id, "..."))
-	} else if host && id != "" {
-		check(".", "./"+path.Join("plugins", id, "..."))
-	} else if !host {
-		v.step("go_test", "plugins").skip("No Go module available for plugin tests.")
+	} else {
+		v.step("go_test", "plugins").skip("No plugins/go.mod.")
 	}
 }
 
 var bundledTypecheck = regexp.MustCompile(`(?:^|\s|&)(?:vue-)?tsc\s+--noEmit\b`)
 
 func (v *verification) planFrontend(root *os.Root, r *report.Report, full bool) {
-	found := false
-	for _, dir := range []string{"web", "frontend", "."} {
-		if dir == "." && found || !project.HasFile(root, path.Join(dir, "package.json")) {
-			continue
-		}
-		found = true
-		manager, scripts := project.FrontendScripts(root, dir, r)
-		if manager == "" {
-			v.step("frontend", dir).skip("Cannot determine the frontend package manager or scripts.")
-			continue
-		}
-		script := ""
-		for _, name := range []string{"typecheck", "type-check", "types:check"} {
-			if strings.TrimSpace(scripts[name]) != "" {
-				script = name
-				break
-			}
-		}
-		build := "frontend_build"
-		switch {
-		case script != "":
-			v.step("typecheck", dir, manager, "run", script)
-		case bundledTypecheck.MatchString(scripts["build"]):
-			build = "typecheck_and_build"
-		default:
-			v.step("typecheck", dir).skip("No declared TypeScript check.")
-		}
-		if strings.TrimSpace(scripts["build"]) != "" {
-			v.step(build, dir, manager, "run", "build")
-		} else {
-			v.step(build, dir).skip("No build script.")
-		}
-		if full && strings.TrimSpace(scripts["test:access"]) != "" {
-			v.step("frontend_test", dir, manager, "run", "test:access")
-		}
-		if full && strings.TrimSpace(scripts["lint"]) != "" {
-			v.step("frontend_lint", dir, manager, "run", "lint")
+	const dir = "frontend"
+	if !project.HasFile(root, "frontend/package.json") {
+		v.step("frontend", dir).skip("No frontend/package.json.")
+		return
+	}
+	manager, scripts := project.FrontendScripts(root, dir, r)
+	if manager == "" {
+		v.step("frontend", dir).skip("Cannot determine the frontend package manager or scripts.")
+		return
+	}
+	script := ""
+	for _, name := range []string{"typecheck", "type-check", "types:check"} {
+		if strings.TrimSpace(scripts[name]) != "" {
+			script = name
+			break
 		}
 	}
-	if !found {
-		v.step("frontend", ".").skip("No frontend package.json.")
+	build := "frontend_build"
+	switch {
+	case script != "":
+		v.step("typecheck", dir, manager, "run", script)
+	case bundledTypecheck.MatchString(scripts["build"]):
+		build = "typecheck_and_build"
+	default:
+		v.step("typecheck", dir).skip("No declared TypeScript check.")
+	}
+	if strings.TrimSpace(scripts["build"]) != "" {
+		v.step(build, dir, manager, "run", "build")
+	} else {
+		v.step(build, dir).skip("No build script.")
+	}
+	if full && strings.TrimSpace(scripts["test:access"]) != "" {
+		v.step("frontend_test", dir, manager, "run", "test:access")
+	}
+	if full && strings.TrimSpace(scripts["lint"]) != "" {
+		v.step("frontend_lint", dir, manager, "run", "lint")
 	}
 }
 

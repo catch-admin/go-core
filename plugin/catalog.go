@@ -9,6 +9,7 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	"go.catchadmin.com/catchadmin/internal/builtin"
+	"go.catchadmin.com/catchadmin/internal/dependencies"
 	"go.laravel.com/web"
 )
 
@@ -36,7 +37,16 @@ func NewCatalog(entries ...Entry) (*Catalog, error) {
 	}
 	versions := make(map[string]*semver.Version, len(entries))
 	for _, entry := range entries {
-		version, err := entry.Manifest.validate()
+		m := &entry.Manifest
+		requires, err := dependencies.Merge(m.ID, m.Requires, m.Dependencies.Plugins)
+		if err != nil {
+			return nil, err
+		}
+		m.Requires = requires
+		if err := dependencies.ValidateBackend(m.ID, m.Dependencies.Backend); err != nil {
+			return nil, err
+		}
+		version, err := m.validate()
 		if err != nil {
 			return nil, err
 		}

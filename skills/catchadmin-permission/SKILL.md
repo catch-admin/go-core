@@ -11,14 +11,14 @@ description: 配置或排查 CatchAdmin 插件的菜单同步、角色与动作�
 
 本地化权限提示时保留原有 401、403 和用于隐藏资源存在性的 404。业务层需要专用提示时，在插件错误包用 `api.NewError(http.StatusForbidden, "announcement.publish_forbidden")` 定义具名错误，补齐中英文译文。不同语言下的拒绝结果和可见数据范围须一致。
 
-- 使用 Admin 的动作授权时，在 `Manifest.Requires` 中直接声明 `admin`，先挂 `middleware.Authenticate{}`，再挂 `middleware.Permission{}`。自定义中间件由提供者在 `Definition.MiddlewareContracts` 登记用途，使用方直接依赖对应提供者。本插件自行提供时无需额外依赖。
+- 使用 Admin 的动作授权时，在 `Manifest.Requires` 或 `Manifest.Dependencies.Plugins` 中直接声明 `admin`，先挂 `middleware.Authenticate{}`，再挂 `middleware.Permission{}`。自定义中间件由提供者在 `Definition.MiddlewareContracts` 登记用途，使用方直接依赖对应提供者。本插件自行提供时无需额外依赖。
 - 默认权限键为完整路由名，在 `Manifest.Permissions` 声明。复用其他动作时让 `Permission{Action: key}` 和 `Definition.PermissionActions` 共用映射。跨插件使用权限键须直接依赖其所有者。核对 `catch:inspect` 和 OpenAPI 的权限键，再用访客、无权用户和仅具该权限的用户验证实际请求。选项与列表还要核对数据范围。
 - System 执行异步 Excel 任务时按提交时的完整路由名复查权限，不应用 HTTP 权限映射。导入、导出路由名须与各自动作权限键一致。模板可复用导入权限，详见 `catchadmin-excel`。
 
 登录后共享的接口保留 `middleware.Authenticate{}` 和必要的资源归属校验。即使路由名以 `permission.` 开头，也不要为这类接口声明角色动作或在前端用 `hasAction` 拦截。
 
 - 在 `Manifest.Menus` 声明页面，用页面的 `Menu.Actions` 声明自带按钮。
-- 独立按钮的权限键在本插件的 `Manifest.Permissions` 声明，标题可用 `Manifest.PermissionTitles` 指定。要挂到已有页面，用 `Manifest.PermissionMenus` 将权限键映射到页面的 `Menu.Name`。目标须有 `Component`，跨插件时须在 `Requires` 直接声明页面所属插件。同一权限键不能再写入本插件的 `Menu.Actions`。
+- 独立按钮的权限键在本插件的 `Manifest.Permissions` 声明，标题可用 `Manifest.PermissionTitles` 指定。要挂到已有页面，用 `Manifest.PermissionMenus` 将权限键映射到页面的 `Menu.Name`。目标须有 `Component`，跨插件时须直接依赖页面所属插件。同一权限键不能再写入本插件的 `Menu.Actions`。
 - Admin 将未指定页面的独立按钮放在根节点。指定页面只改变挂载位置，权限仍归声明它的插件所有。
 
 核对当前管理员实际获得的菜单和动作。菜单可见、列表可读、详情可读、状态可改分别验证。修改权限键时，核对菜单节点、角色授权和调用方使用的键。

@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -16,6 +15,7 @@ import (
 
 	"go.catchadmin.com/catchadmin/internal/devtools/contract"
 	"go.catchadmin.com/catchadmin/internal/devtools/inspect"
+	"go.catchadmin.com/catchadmin/internal/devtools/project"
 	"go.catchadmin.com/catchadmin/internal/devtools/report"
 	"go.catchadmin.com/catchadmin/plugin"
 )
@@ -35,6 +35,7 @@ func (check *Check) Run(ctx context.Context, r *report.Report) {
 	index := make(inspect.HandlerIndex)
 	src := &inspect.Source{FS: os.DirFS(root), Report: r}
 	contracts := check.Build(r)
+	pages := vuePages(src.FS)
 	// A provider may be outside the --plugin selection.
 	providers := make(map[string][]string)
 	for _, entry := range check.Catalog.Entries() {
@@ -56,6 +57,9 @@ func (check *Check) Run(ctx context.Context, r *report.Report) {
 		entry, routes := item.Entry, item.Routes
 		counts.Routes += len(routes)
 		file := inspect.EntryFile(root, entry.Manifest.ID)
+		if err := project.CheckBackend(ctx, root, entry.Manifest.ID, entry.Manifest.Dependencies.Backend, check.Env); err != nil {
+			r.Fail("invalid_backend_dependency", file, err.Error())
+		}
 		for _, route := range routes {
 			check.routeAccess(entry, route, providers, file, r)
 			if source := index.Handler(root, route.Handler); source.Authorization {
@@ -74,10 +78,10 @@ func (check *Check) Run(ctx context.Context, r *report.Report) {
 				checkMissingTypes(src, base, name, entry.Manifest.ID)
 			}
 		}
-		counts.Components += checkMenus(root, entry.Manifest.Menus, r)
+		counts.Components += pages.checkMenus(entry.Manifest.Menus, r)
 		for _, setting := range entry.Manifest.Settings {
 			counts.Components++
-			checkComponent(root, setting.Name, setting.Component, r)
+			pages.checkComponent(setting.Name, setting.Component, r)
 		}
 	}
 	if check.Full && (len(contracts) > 0 || check.Plugin == "") {
@@ -96,7 +100,7 @@ func (check *Check) routeAccess(entry plugin.Entry, route web.Route, providers m
 	for _, name := range route.Middleware {
 		ids := providers[name]
 		if len(ids) > 0 && !slices.ContainsFunc(ids, allowed) {
-			r.Fail("missing_dependency", file, route.Name+" uses "+name+". Add "+strings.Join(ids, " or ")+" to Requires.")
+			r.Fail("missing_dependency", file, route.Name+" uses "+name+". Add "+strings.Join(ids, " or ")+" to Requires or Dependencies.Plugins.")
 		}
 	}
 	if guard < 0 {
@@ -113,35 +117,59 @@ func (check *Check) routeAccess(entry plugin.Entry, route web.Route, providers m
 	if owner == "" {
 		r.Fail("missing_permission", file, route.Name+" uses undeclared permission "+key)
 	} else if !allowed(owner) {
-		r.Fail("missing_dependency", file, route.Name+" uses an action owned by "+owner+". Add it to Requires.")
+		r.Fail("missing_dependency", file, route.Name+" uses an action owned by "+owner+". Add it to Requires or Dependencies.Plugins.")
 	}
 }
 
-func checkMenus(root string, menus []plugin.Menu, r *report.Report) int {
+func (pages componentFiles) checkMenus(menus []plugin.Menu, r *report.Report) int {
 	count := 0
 	for _, menu := range menus {
 		if menu.Component != "" {
 			count++
-			checkComponent(root, menu.Name, menu.Component, r)
+			pages.checkComponent(menu.Name, menu.Component, r)
 		}
-		count += checkMenus(root, menu.Children, r)
+		count += pages.checkMenus(menu.Children, r)
 	}
 	return count
 }
 
-// Keep resolution in step with frontend/src/router/core/ComponentLoader.ts.
-func checkComponent(root, name, component string, r *report.Report) {
-	bases := []string{path.Join("frontend/src/views", component), path.Join("web/src/views", component), path.Join("src/views", component)}
-	if pluginPath, ok := strings.CutPrefix(component, "/plugins/"); ok {
-		id, page, _ := strings.Cut(pluginPath, "/")
-		bases = []string{path.Join("plugins", id, "web/pages", page)}
-	}
-	for _, base := range bases {
-		for _, file := range []string{base + ".vue", base + "/index.vue"} {
-			if info, err := os.Stat(filepath.Join(root, file)); err == nil && info.Mode().IsRegular() {
-				return
+// ComponentLoader merges files by raw path before removing one trailing /index.
+type componentFiles map[string]bool
+
+func vuePages(src fs.FS) componentFiles {
+	files := componentFiles{}
+	add := func(dir, prefix string) {
+		fs.WalkDir(src, dir, func(file string, d fs.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() && strings.HasSuffix(file, ".vue") {
+				files[prefix+strings.TrimSuffix(strings.TrimPrefix(file, dir), ".vue")] = true
 			}
+			return nil
+		})
+	}
+	add("frontend/src/views", "")
+	plugins, _ := fs.ReadDir(src, "plugins")
+	for _, dir := range plugins {
+		if dir.IsDir() {
+			add(path.Join("plugins", dir.Name(), "web/pages"), "/plugins/"+dir.Name())
 		}
 	}
-	r.Fail("missing_component", bases[0], name+" references a missing Vue component: "+component)
+	return files
+}
+
+func (pages componentFiles) checkComponent(name, component string, r *report.Report) {
+	direct := !strings.HasSuffix(component, "/index") && pages[component]
+	index := pages[component+"/index"]
+	if direct != index {
+		return
+	}
+	base := path.Join("frontend/src/views", component)
+	if pluginPath, ok := strings.CutPrefix(component, "/plugins/"); ok {
+		id, page, _ := strings.Cut(pluginPath, "/")
+		base = path.Join("plugins", id, "web/pages", page)
+	}
+	if direct {
+		r.Fail("duplicate_component", base, name+" references duplicate Vue components: "+component)
+	} else {
+		r.Fail("missing_component", base, name+" references a missing Vue component: "+component)
+	}
 }

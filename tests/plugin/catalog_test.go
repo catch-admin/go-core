@@ -176,7 +176,6 @@ func TestCatalogReportsFaultyContributions(t *testing.T) {
 			a.Plugin.Routes = func(r *routing.Router) { r.Post("/publish", publishNotice).Name("publish") }
 			b.Plugin.Routes = func(r *routing.Router) { r.Post("/other", publishNotice).Name("publish") }
 		}, `route "publish" belongs to both a and b`},
-		{"core version", func(a, b *plugin.Entry) { a.Manifest.Core = ">=2.0.0" }, "requires core"},
 		{"dependency version", func(a, b *plugin.Entry) { a.Manifest.Requires = map[string]string{"b": "^2.0.0"} }, "requires b"},
 		{"missing dependency", func(a, b *plugin.Entry) { a.Manifest.Requires = map[string]string{"absent": "*"} }, "missing plugin absent"},
 		{"cycle", func(a, b *plugin.Entry) {

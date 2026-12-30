@@ -77,15 +77,15 @@ func TestApplicationOverridesNamespacedPluginTranslation(t *testing.T) {
 	}
 }
 
-func TestLegacyPluginTranslationDirectory(t *testing.T) {
+func TestPluginTranslationsRequireLangDirectory(t *testing.T) {
 	notes := translatedPlugin("notes", `{}`, `{}`)
-	notes.Plugin.Locales = fstest.MapFS{
-		"locales/en.json": {Data: []byte(`{"title":"Notes"}`)},
-	}
-	c := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{catchadmin.ServiceProvider(notes)}},
-		laraveltest.Env(map[string]string{"DATABASE_URL": "", "APP_LOCALE": "en"}))
-	if got := lang.Get(c.Context(), "notes.title"); got != "Notes" {
-		t.Errorf("legacy translation: %q", got)
+	notes.Plugin.Locales = fstest.MapFS{"locales/en.json": {Data: []byte(`{}`)}}
+	_, err := laravel.New(laravel.Options{
+		Config: laraveltest.Config(), Env: config.NewEnv(nil),
+		Packages: []laravel.Package{catchadmin.ServiceProvider(notes)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "no lang/*.json files") {
+		t.Fatalf("missing lang directory: %v", err)
 	}
 }
 

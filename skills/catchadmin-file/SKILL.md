@@ -5,7 +5,7 @@ description: 在 CatchAdmin 接入文件中心、图片上传和附件选择，�
 
 # 接入业务附件
 
-使用 System 文件中心前，核对 `plugins/system/files/`、`plugins/system/README.md`、插件启用状态和业务字段类型。业务插件在 `Manifest.Requires` 直接声明 `system`。使用 Admin 的认证和授权中间件时还需直接声明 `admin`，路由先挂 `middleware.Authenticate{}`，再按动作挂 `middleware.Permission{}`。
+使用 System 文件中心前，核对 `plugins/system/files/`、`plugins/system/README.md`、插件启用状态和业务字段类型。业务插件在 `Manifest.Requires` 或 `Manifest.Dependencies.Plugins` 直接声明 `system`。使用 Admin 的认证和授权中间件时还需直接声明 `admin`，路由先挂 `middleware.Authenticate{}`，再按动作挂 `middleware.Permission{}`。
 
 ## 上传与保存
 

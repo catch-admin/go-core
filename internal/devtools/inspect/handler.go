@@ -8,8 +8,6 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-
-	"go.catchadmin.com/catchadmin/internal/devtools/project"
 )
 
 func EntryFile(root, id string) string {
@@ -30,9 +28,7 @@ type handlerSource struct {
 type HandlerIndex map[string]map[string]handlerSource
 
 func handlerParts(handler string) (string, string) {
-	if relative, ok := strings.CutPrefix(handler, project.CoreModule+"/"); ok {
-		handler = "core/" + relative
-	} else if !strings.HasPrefix(handler, "plugins/") {
+	if !strings.HasPrefix(handler, "plugins/") {
 		return "", ""
 	}
 	pkg, symbol, _ := strings.Cut(path.Base(handler), ".")

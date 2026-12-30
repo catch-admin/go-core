@@ -44,7 +44,7 @@ description: 开发 CatchAdmin 插件的 Vue 后台页面、组件和 SSE 流式
 
 ## 导入与请求
 
-- 插件内用相对路径。跨插件显式导入用 `@plugins/<id>/web/...`，禁止多层 `../` 跨插件。公共代码用 `@/`，图片用 `@imgs/`。使用其他插件的接口时声明依赖。
+- 插件内用相对路径。跨插件显式导入用 `@plugins/<id>/web/...`，禁止多层 `../` 跨插件。公共代码用 `@/`，图片用 `@imgs/`。使用其他插件的接口时，在 Go 入口的 `Dependencies.Plugins` 或 `Requires` 声明直接依赖。插件专用运行时包写在 `web/package.json` 的 `dependencies`，安装后检查宿主共享锁文件。
 - 后台从 `web/components/public/` 第一层按需导入公开组件。文件名以首字母大写的插件 ID 开头，后接 PascalCase 名称。静态模板可直接使用，脚本和动态组件显式导入。
 - 沿用插件的请求文件布局。Admin 的 `web/api.ts` 从 `./types/api.generated` 导入 `Operations`，CRUD 生成的 `web/api/<资源>.ts` 从 `../types/api.generated` 导入。两者都复用 `adminRequest` 处理前缀、令牌和语言。查询放 `params`，请求体放 `data`。普通 JSON 成功时直接使用已解包的值，分页用 `adminRequest.page<Row>`，保留 `data/current/size/total` 并传递 `signal`。
 - 按 `Operations` 中各自动作的 `body` 类型分别构造创建和编辑请求。缺少类型或发生漂移时按 `catchadmin-api` 核对 Go 契约与所有受影响插件。

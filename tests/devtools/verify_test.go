@@ -33,7 +33,7 @@ func TestUnrelated(t *testing.T){ t.Fatal("other") }`,
 	c.Command("catch:check --verify --plugin=missing --json").AssertFailed().
 		AssertOutputContains("unknown_plugin").AssertOutputMissing("verification")
 	c.Command("catch:check --verify --dry-run --json").AssertSuccessful().
-		AssertOutputContains(`"name":"go_vet","dir":"core"`).AssertOutputContains(`"name":"go_test","dir":"core"`)
+		AssertOutputMissing(`"dir":"core"`).AssertOutputContains(`"name":"go_test","dir":"plugins"`)
 	c.Command("catch:check --verify --plugin=news --dry-run --json").AssertSuccessful().
 		AssertOutputContains(`"status":"planned"`).AssertOutputContains(`"command":["go","test","-count=1","-fullpath","-json","./news/..."]`).
 		AssertOutputMissing("TestNews")
@@ -136,35 +136,59 @@ esac
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	c := inspectHost(t, map[string]string{
-		"web/package.json":        `{"packageManager":"pnpm@9","scripts":{"type-check":"vue-tsc","build":"vite build","publish":"secret-script"}}`,
-		"frontend/package.json":   `{"scripts":{"build":"vite build && vue-tsc --noEmit","test:access":"node --test","lint":"eslint"}}`,
+		"web/package.json":        `{"packageManager":"npm@11","scripts":{"build":"unused"}}`,
+		"frontend/package.json":   `{"scripts":{"type-check":"vue-tsc","build":"vite build","test:access":"node --test","lint":"eslint","publish":"secret-script"}}`,
 		"frontend/pnpm-lock.yaml": "",
 	})
 	// Simulate the variables added by App.Run after command registration.
 	t.Setenv("VERIFY_HOST_ONLY", "from-dotenv")
 	c.Command("catch:check --verify --dry-run --json").AssertSuccessful().
-		AssertOutputContains("typecheck_and_build").AssertOutputMissing("TS2322").AssertOutputMissing("secret-script")
+		AssertOutputMissing(`"dir":"web"`).AssertOutputContains(`"dir":"frontend"`).AssertOutputMissing("TS2322").AssertOutputMissing("secret-script")
 	c.Command("catch:check --verify --json").AssertFailed().
-		AssertOutputContains(`"path":"web/src/Form.vue"`).AssertOutputContains(`"line":4,"column":12`).
+		AssertOutputContains(`"path":"frontend/src/Form.vue"`).AssertOutputContains(`"line":4,"column":12`).
 		AssertOutputContains("TS2322").AssertOutputContains(`"command":["pnpm","run","build"],"status":"passed"`).
 		AssertOutputContains(`"command":["pnpm","run","test:access"],"status":"passed"`).
 		AssertOutputContains(`"command":["pnpm","run","lint"],"status":"failed"`).AssertOutputContains("frontend_lint_failed").
 		AssertOutputMissing("private-build-log").AssertOutputMissing("confidential-value")
 }
 
-func TestVerifyPluginAndWebLayout(t *testing.T) {
+func TestVerifyPluginAndFrontendLayout(t *testing.T) {
 	c := inspectHost(t, map[string]string{
 		"plugins/news/web/pages/post/index.vue": "<template />",
-		"web/src/views/home.vue":                "<template />",
+		"frontend/src/views/home.vue":           "<template />",
 		"plugins/go.mod":                        "module plugins\n\ngo 1.27\n",
-		"web/package.json":                      `{"packageManager":"npm@11","scripts":{"types:check":"tsc --noEmit","build":"vite build","test:access":"node --test","lint":"eslint"}}`,
+		"frontend/package.json":                 `{"packageManager":"npm@11","scripts":{"types:check":"tsc --noEmit","build":"vite build","test:access":"node --test","lint":"eslint"}}`,
 	}, plugin.Entry{Manifest: plugin.Manifest{ID: "news", Version: "1.0.0", Menus: []plugin.Menu{
 		{Name: "Posts", Title: "Posts", Path: "/posts", Component: "/plugins/news/post"},
 		{Name: "Home", Title: "Home", Path: "/home", Component: "/home"},
 	}}})
 	c.Command("catch:gen:types --plugin=news --json").AssertSuccessful().AssertOutputContains("plugins/news/web/types/api.generated.ts")
 	c.Command("catch:check --verify --plugin=news --dry-run --json").AssertSuccessful().
-		AssertOutputContains(`"components":2`).AssertOutputContains(`"name":"api_types","dir":"plugins/news","status":"passed"`).
+		AssertOutputContains(`"components":2`).AssertOutputContains(`"name":"permissions","dir":"plugins/news","status":"passed"`).
+		AssertOutputContains(`"name":"api_types","dir":"plugins/news","status":"passed"`).
 		AssertOutputContains(`"name":"go_test","dir":"plugins"`).AssertOutputContains(`"command":["npm","run","types:check"]`).
 		AssertOutputMissing("frontend_test").AssertOutputMissing("frontend_lint")
+}
+
+func TestVerifyOnlyChecksAdminFrontend(t *testing.T) {
+	c := inspectHost(t, map[string]string{
+		"go.mod":                "module host\ngo 1.27\n",
+		"frontend/package.json": `{"packageManager":"pnpm@9","scripts":{"build":"vite build && vue-tsc --noEmit"}}`,
+		"package.json":          `{"packageManager":"npm@11","scripts":{"build":"unrelated"}}`,
+	})
+	c.Command("catch:check --verify --dry-run --json").AssertSuccessful().
+		AssertOutputContains("typecheck_and_build").AssertOutputMissing(`"command":["npm"`).AssertOutputContains("No plugins/go.mod.")
+	c = inspectHost(t, map[string]string{
+		"web/src/views/home.vue": "<template />",
+		"src/views/home.vue":     "<template />",
+	}, plugin.Entry{Manifest: plugin.Manifest{ID: "news", Version: "1.0.0", Menus: []plugin.Menu{
+		{Name: "Home", Title: "Home", Path: "/home", Component: "/home"},
+	}}})
+	c.Command("catch:check --json").AssertFailed().AssertOutputContains("missing_component").AssertOutputContains("frontend/src/views/home")
+}
+
+func TestVerifySkipsButtonsWithoutPluginWeb(t *testing.T) {
+	c := inspectHost(t, map[string]string{"plugins/news/plugin.go": "package news"}, plugin.Entry{Manifest: plugin.Manifest{ID: "news", Version: "1.0.0"}})
+	c.Command("catch:check --verify --plugin=news --dry-run --json").AssertSuccessful().
+		AssertOutputContains(`"name":"permissions","dir":"plugins/news","status":"skipped"`)
 }

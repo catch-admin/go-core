@@ -12,7 +12,7 @@ var locales embed.FS
 func Entry() plugin.Entry {
 	entry := plugin.Entry{
 		Manifest: plugin.Manifest{
-			ID: "[[.ID]]", Title: [[printf "%q" .Title]], Version: "1.0.0", Core: "[[.Core]]",
+			ID: "[[.ID]]", Title: [[printf "%q" .Title]], Version: "1.0.0",
 		},
 		Plugin: plugin.Definition{
 			Operations: operations(),

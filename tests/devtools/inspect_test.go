@@ -110,7 +110,7 @@ func (Post) TableName() string { return "old_posts" }`,
 
 func TestInspectVueComponents(t *testing.T) {
 	c := inspectHost(t, map[string]string{
-		"web/src/components/table-panel/index.vue": `<script setup>
+		"frontend/src/components/table-panel/index.vue": `<script setup>
 defineOptions({ name: 'TablePanel' })
 defineProps<{ busy: boolean }>()
 defineEmits<{ refresh: [] }>()
@@ -120,19 +120,21 @@ defineSlots<{ toolbar(): unknown }>()
 import Panel from '@/components/table-panel/index.vue'
 </script>
 <template><PanelHeading /><Panel /></template>`,
-		"plugins/news/web/pages/list.vue":            `<template><table-panel /></template>`,
-		"plugins/news/web/components/Badge.vue":      `<template><span /></template>`,
-		"web/src/components/Badge.vue":               `<template><b /></template>`,
-		"web/src/node_modules/components/Hidden.vue": `<template />`,
+		"plugins/news/web/pages/list.vue":                 `<template><table-panel /></template>`,
+		"plugins/news/web/components/Badge.vue":           `<template><span /></template>`,
+		"frontend/src/components/Badge.vue":               `<template><b /></template>`,
+		"web/src/components/Hidden.vue":                   "<template />",
+		"src/components/Hidden.vue":                       "<template />",
+		"frontend/src/node_modules/components/Hidden.vue": `<template />`,
 	}, plugin.Entry{Manifest: plugin.Manifest{ID: "news", Version: "1.0.0"}})
 	c.Command("catch:inspect --component=TablePanel --json").AssertSuccessful().
-		AssertOutputContains("web/src/components/table-panel/index.vue").
+		AssertOutputContains("frontend/src/components/table-panel/index.vue").
 		AssertOutputContains(`"name":"defineProps"`).AssertOutputContains(`"name":"defineEmits"`).
 		AssertOutputContains(`"name":"defineSlots"`).AssertOutputContains(`"name":"Panel","path":"plugins/news/web/pages/editor.vue","line":4`).
 		AssertOutputContains("plugins/news/web/pages/list.vue")
 	c.Command("catch:inspect --component=table-panel --json").AssertSuccessful().AssertOutputContains("TablePanel")
 	c.Command("catch:inspect --component=Badge --plugin=news --json").AssertSuccessful().
-		AssertOutputContains("plugins/news/web/components/Badge.vue").AssertOutputMissing("web/src/components/Badge.vue")
+		AssertOutputContains("plugins/news/web/components/Badge.vue").AssertOutputMissing("frontend/src/components/Badge.vue")
 	c.Command("catch:inspect --component=Hidden --json").AssertFailed().AssertOutputContains("unknown_component")
 }
 
@@ -145,27 +147,13 @@ func TestInspectRelatedRoute(t *testing.T) {
 		Operations: []plugin.Operation{{Route: "books.index", Page: true, Response: books.Book{}}, {Route: "books.show", Response: books.Book{}}},
 	}}
 	c := inspectHost(t, map[string]string{
-		"core/tests/devtools/testdata/books/other/broken.go": "package",
-		"core/tests/devtools/testdata/books/handler.go": `package books
-import (
-	input "plugins/books/handlers/requests"
-	m "plugins/books/models"
-)
-func (Handler) Index(){ f := query[input.Filters](); bookQuery(f) }
-func bookQuery(f input.Filters){ model.Query[m.Book]() }
-func (Handler) Export(){ bookQuery(nil) }
-func (Handler) Other(){ model.Query[m.Author]() }`,
-		"plugins/books/models/book.go": `package models
-import "go.laravel.com/model"
-type Book struct{ model.Model; Title string }
-type Author struct{ model.Model }`,
-		"plugins/books/handlers/requests/book.go": `package requests
-type Filters struct{ Title string }`,
 		"plugins/books/web/api.ts": `export const options = () => request.get<Pick<Book, 'id'>[]>({ url: '/books', params: {all:1} })
 export const createBook = () => request.post({ url: '/books' })
 export const other = () => request.get({ url: '/books/all' })`,
 		"plugins/books/web/pages/form.vue": `import { options as choices } from '../api'
 const items = choices()`,
+		"plugins/orders/web/pages/catalog.vue": `import { options } from '@plugins/books/web/api'
+const items = options()`,
 		"plugins/books/web/pages/wrong.vue": `import { options } from '../other'
 const items = options()`,
 		"plugins/orders/tests/checkout_test.go": `package orders
@@ -175,10 +163,8 @@ func TestUnrelated(t *testing.T){ c.GetJSON("/ops/books/all"); c.PostJSON("/ops/
 	}, entry, plugin.Entry{Manifest: plugin.Manifest{ID: "orders", Version: "1.0.0"}})
 	c.Command("catch:inspect --route=books.index --json").AssertSuccessful().AssertOutputMissing(`"related"`)
 	c.Command("catch:inspect --plugin=books --route=books.index --related --json").AssertSuccessful().
-		AssertOutputContains("core/tests/devtools/testdata/books/handler.go").AssertOutputMissing("source_parse_failed").
-		AssertOutputContains(`"table":"books"`).AssertOutputContains("plugins/books/handlers/requests/book.go").
-		AssertOutputContains("bookQuery").AssertOutputContains("Handler.Export").AssertOutputMissing("Author").
-		AssertOutputContains("plugins/books/web/pages/form.vue").AssertOutputMissing("wrong.vue").
+		AssertOutputContains("handler_source_unavailable").
+		AssertOutputContains("plugins/books/web/pages/form.vue").AssertOutputContains("plugins/orders/web/pages/catalog.vue").AssertOutputMissing("wrong.vue").
 		AssertOutputContains("TestCheckout").AssertOutputContains("TestLookup").AssertOutputMissing("TestUnrelated").
 		AssertOutputMissing("createBook").AssertOutputMissing(`"name":"other"`)
 }

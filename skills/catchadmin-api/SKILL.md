@@ -21,6 +21,8 @@ go run . catch:inspect --route=permission.positions.index --related --json
 - 具名错误放在 `<id>err/errors.go`。`api.BusinessError` 对应 HTTP 200 和业务码 400，`api.NewError` 指定 HTTP 状态，`api.FieldError` 绑定字段。Handler 返回 `api.Fail(err)`，直接传字符串会原样展示。
 - 在插件 `lang/zh-CN.json` 和 `lang/en.json` 中写相同的相对键和占位符。例如 `item.limit` 含 `:max`，Go 用 `api.BusinessError("announcement.item.limit", "max", max)`。字段名用 `Label`，专用校验提示用 `rule.Message`。通过 `Accept-Language` 验证 422 的 `msg` 和 `data` 字段路径。
 
+调用其他插件的中间件或权限键时，先在 `Manifest.Dependencies.Plugins` 或旧版 `Manifest.Requires` 中声明对应提供方。修改插件管理接口时保留 `dependencies` 的字符串数组形状，`dependency_details` 为可选分组对象。
+
 ## 声明 Operation
 
 插件入口注册 `Operations: operations()`。在插件根目录 `operations.go` 按完整路由名关联 Handler 的真实类型，保留已有公开 `Name`。`Query`、`Body` 和 `Response` 使用类型示例。

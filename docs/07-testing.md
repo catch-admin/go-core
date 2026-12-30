@@ -17,6 +17,12 @@
 
 集成测试用 `DATABASE_URL` 选择 PostgreSQL 或 MySQL。`RefreshDatabase` 创建独立测试库，账号需有建库权限。修改 SQL 或事务逻辑时，用两种驱动各跑一次。[测试应用](../tests/testapp/testapp.go)
 
+## 验证生成的插件
+
+从宿主根目录运行 `go -C plugins test ./announcement/... -count=1`。入口测试检查 Admin 依赖的两个声明来源。CRUD 测试先验证未登录的 401 和无权限的 403，再将测试账号设为超管、重新登录并验证写入。声明其他依赖时补齐测试注册，并先启用所需插件。
+
+用当前模板生成插件并补注册，确认只更新注册清单。重跑同一资源应没有写入，追加资源后核对原始文件和迁移名。修改 `resources.go` 后再生成资源，应报告 `file_conflict` 并保留现有文件。
+
 ## 验证完整应用
 
 在 `go-core` 仓库根目录运行以下命令。

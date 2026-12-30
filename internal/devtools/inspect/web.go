@@ -25,17 +25,15 @@ func (f WebFile) ref(name string, offset int) sourceRef {
 func (s *Source) WebFiles(roots []string) []WebFile {
 	var files []WebFile
 	for _, root := range roots {
-		dirs := []string{path.Join(root, "web")}
+		dir := path.Join(root, "web")
 		if root == "." {
-			dirs = []string{"web/src", "frontend/src", "src", "web/components", "web/pages"}
+			dir = "frontend/src"
 		}
-		for _, dir := range dirs {
-			s.files(dir, func(name string) bool {
-				return path.Ext(name) == ".vue" || path.Ext(name) == ".ts" && !strings.HasSuffix(name, ".d.ts")
-			}, func(name string, data []byte) {
-				files = append(files, WebFile{name, string(data)})
-			})
-		}
+		s.files(dir, func(name string) bool {
+			return path.Ext(name) == ".vue" || path.Ext(name) == ".ts" && !strings.HasSuffix(name, ".d.ts")
+		}, func(name string, data []byte) {
+			files = append(files, WebFile{name, string(data)})
+		})
 	}
 	return files
 }
@@ -118,13 +116,9 @@ func (f WebFile) Imports(specifier, target string) bool {
 	base := strings.TrimSuffix(target, path.Ext(target))
 	specifier = strings.TrimSuffix(specifier, path.Ext(target))
 	if strings.HasPrefix(specifier, "@/") {
-		for _, root := range []string{"frontend/src/", "web/src/", "src/", "web/"} {
-			if rel, ok := strings.CutPrefix(base, root); ok {
-				base = rel
-				break
-			}
-		}
-		specifier = strings.TrimPrefix(specifier, "@/")
+		specifier = path.Join("frontend/src", strings.TrimPrefix(specifier, "@/"))
+	} else if strings.HasPrefix(specifier, "@plugins/") {
+		specifier = strings.TrimPrefix(specifier, "@")
 	} else if strings.HasPrefix(specifier, ".") {
 		specifier = path.Join(path.Dir(f.Path), specifier)
 	}

@@ -9,10 +9,12 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +29,7 @@ import (
 	"go.catchadmin.com/catchadmin/internal/devtools/report"
 	frontend "go.catchadmin.com/catchadmin/internal/installer"
 	"go.catchadmin.com/catchadmin/internal/lifecycle"
+	"go.catchadmin.com/catchadmin/plugin"
 )
 
 const (
@@ -42,13 +45,15 @@ type Installer struct {
 
 type installInfo struct {
 	githubRelease
-	ID         string   `json:"id"`
-	Requires   []string `json:"requires"`
-	Modules    []string `json:"added_modules"`
-	Frontend   bool     `json:"frontend"`
-	Migrations []string `json:"migrations_started"`
-	Enabled    []string `json:"enabled"`
-	Status     string   `json:"status"`
+	ID                   string              `json:"id"`
+	Requires             []string            `json:"requires"`
+	Dependencies         plugin.Dependencies `json:"dependencies,omitzero"`
+	FrontendDependencies map[string]string   `json:"frontend_dependencies,omitempty"`
+	Modules              []string            `json:"added_modules"`
+	Frontend             bool                `json:"frontend"`
+	Migrations           []string            `json:"migrations_started"`
+	Enabled              []string            `json:"enabled"`
+	Status               string              `json:"status"`
 }
 
 func Print(c *console.Console, machine bool, r *report.Report) error {
@@ -59,6 +64,9 @@ func Print(c *console.Console, machine bool, r *report.Report) error {
 	c.Linef("%s@%s (%s) → plugins/%s", info.Repository, info.Tag, info.Commit, info.ID)
 	if len(info.Requires) > 0 {
 		c.Line("插件依赖  " + strings.Join(info.Requires, ", "))
+	}
+	for _, name := range slices.Sorted(maps.Keys(info.Dependencies.Backend)) {
+		c.Linef("Go 模块  %s@%s", name, info.Dependencies.Backend[name])
 	}
 	if len(info.Modules) != 0 {
 		c.Line("Go 依赖变更  " + strings.Join(info.Modules, ", "))
@@ -137,65 +145,29 @@ func readPluginLock(root string) (map[string]githubRelease, []byte, error) {
 	return lock, data, nil
 }
 
-func (info *installInfo) readPackage(dir string) error {
+func (info *installInfo) readPackage(dir string) (*ast.CompositeLit, error) {
+	var manifest *ast.CompositeLit
 	for _, name := range []string{"plugin.go", "operations.go"} {
-		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, name), nil, parser.SkipObjectResolution)
+		fset := token.NewFileSet()
+		// Resolve local identifiers so a shadowed name cannot change the returned entry.
+		file, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
 		if err != nil {
-			return fmt.Errorf("expected a valid %s in the repository root", name)
+			return nil, fmt.Errorf("expected a valid %s in the repository root", name)
 		}
 		if !project.ValidPluginID(file.Name.Name) || info.ID != "" && info.ID != file.Name.Name {
-			return fmt.Errorf("invalid or inconsistent plugin package in %s", name)
+			return nil, fmt.Errorf("invalid or inconsistent plugin package in %s", name)
 		}
 		info.ID = file.Name.Name
 		if name == "plugin.go" {
-			info.Requires = literalDependencies(file)
-		}
-	}
-	return info.readFrontend(dir)
-}
-
-func (info *installInfo) readFrontend(dir string) error {
-	file, err := os.Stat(filepath.Join(dir, "web", "package.json"))
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !file.Mode().IsRegular() {
-		return fmt.Errorf("expected a regular web/package.json")
-	}
-	info.Frontend = true
-	return nil
-}
-
-// Preview never executes Entry. Only the loaded Catalog can resolve dynamic declarations.
-func literalDependencies(file *ast.File) []string {
-	imports := project.Imports(file)
-	var ids []string
-	for lit := range ast.Preorder(file) {
-		m, ok := lit.(*ast.CompositeLit)
-		if !ok {
-			continue
-		}
-		sel, ok := m.Type.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "Manifest" || project.SelectorPackage(sel.X, imports) != project.CoreModule+"/plugin" {
-			continue
-		}
-		deps, ok := project.LiteralField(m, "Requires").(*ast.CompositeLit)
-		if !ok {
-			continue
-		}
-		for _, elt := range deps.Elts {
-			if kv, ok := elt.(*ast.KeyValueExpr); ok {
-				if id := project.LiteralString(kv.Key); project.ValidPluginID(id) {
-					ids = append(ids, id)
-				}
+			manifest, err = info.entryManifest(fset, file)
+			if err != nil {
+				return nil, err
 			}
 		}
 	}
-	slices.Sort(ids)
-	return slices.Compact(ids)
+	var err error
+	info.FrontendDependencies, info.Frontend, err = project.PluginFrontend(os.DirFS(dir))
+	return manifest, err
 }
 
 func (installer *Installer) fetchPlugin(ctx context.Context, root string, client *http.Client, p githubRelease, r *report.Report) {
@@ -219,7 +191,8 @@ func (installer *Installer) fetchPlugin(ctx context.Context, root string, client
 		return
 	}
 	info := &installInfo{githubRelease: p, Status: "planned"}
-	if err := info.readPackage(src); err != nil {
+	manifest, err := info.readPackage(src)
+	if err != nil {
 		r.Fail("invalid_plugin", "", err.Error())
 		return
 	}
@@ -263,7 +236,7 @@ func (installer *Installer) fetchPlugin(ctx context.Context, root string, client
 			return
 		}
 		r.Files = append(r.Files, report.Change{Path: dir, Action: "unchanged"})
-		if !r.DryRun && installer.validRelease(info, r) {
+		if installer.validRelease(ctx, root, info, r) && !r.DryRun {
 			installer.activatePlugin(ctx, root, info, r)
 		}
 		return
@@ -277,13 +250,15 @@ func (installer *Installer) fetchPlugin(ctx context.Context, root string, client
 		return
 	}
 	if r.DryRun {
-		for _, dep := range info.Requires {
-			if !catalog.Has(dep) {
-				r.Warn("missing_dependency", dir+"/plugin.go", "Plugin not registered: "+dep)
-			}
+		if err := info.previewPlugins(manifest); err != nil {
+			r.Fail("dependency_conflict", dir+"/plugin.go", err.Error())
+			return
+		}
+		info.checkDependencies(catalog, r)
+		if r.Failed() {
+			return
 		}
 	}
-
 	installer.stagePlugin(ctx, root, stage, src, lock, before, info, r)
 }
 
@@ -398,7 +373,7 @@ func rollbackPlugin(root string, info *installInfo, r *report.Report) {
 // A fresh process is required to see the new Go import. The marker separates
 // reversible source changes from dependency installation and migrations.
 func (installer *Installer) reloadPlugin(ctx context.Context, root, stage string, info *installInfo, r *report.Report) {
-	child := exec.CommandContext(ctx, "go", "run", "-mod=readonly", ".", builtin.InstallPluginCommand, info.Repository+"@"+info.Tag, "--json")
+	child := exec.CommandContext(ctx, "go", "run", "-modfile=", "-mod=readonly", ".", builtin.InstallPluginCommand, info.Repository+"@"+info.Tag, "--json")
 	child.Dir = root
 	child.Env = append(slices.Clone(installer.Env), installChild+stage, "PWD="+root, "NO_COLOR=1")
 	var stderr bytes.Buffer
@@ -412,6 +387,7 @@ func (installer *Installer) reloadPlugin(ctx context.Context, root, stage string
 	if readErr == nil && json.Unmarshal(out, &result) == nil && result.Data.ID == info.ID {
 		info.Migrations, info.Enabled, info.Status = result.Data.Migrations, result.Data.Enabled, result.Data.Status
 		info.Requires = result.Data.Requires
+		info.Dependencies = result.Data.Dependencies
 		r.Issues = append(r.Issues, result.Issues...)
 		if err == nil && info.Status == "installed" {
 			return
@@ -423,7 +399,7 @@ func (installer *Installer) reloadPlugin(ctx context.Context, root, stage string
 			msg = fmt.Sprintf("Plugin %s imports missing plugin %s", info.ID, id[1])
 		}
 		for line := range strings.SplitSeq(stderr.String(), "\n") {
-			if strings.Contains(line, "requires missing plugin") || strings.Contains(line, "requires core") || strings.Contains(line, "dependency cycle") || strings.Contains(line, "does not satisfy") || strings.Contains(line, "duplicate plugin ID") {
+			if strings.Contains(line, "requires missing plugin") || strings.Contains(line, "dependency cycle") || strings.Contains(line, "does not satisfy") || strings.Contains(line, "duplicate plugin ID") {
 				msg = strings.TrimSpace(line)
 				break
 			}
@@ -449,11 +425,16 @@ func (installer *Installer) finishPlugin(ctx context.Context, root, stage string
 		}
 		info := &installInfo{githubRelease: rec, ID: id}
 		r.Data = info
-		if !installer.validRelease(info, r) {
+		dir := filepath.Join(root, "plugins", id)
+		if digest, err := pluginDigest(dir); err != nil || digest != rec.Digest {
+			r.Fail("local_changes", "plugins/"+id, "Source differs from the locked plugin")
 			return
 		}
-		if err := info.readFrontend(filepath.Join(root, "plugins", id)); err != nil {
-			r.Fail("invalid_plugin", "plugins/"+id+"/web/package.json", err.Error())
+		if _, err := info.readPackage(dir); err != nil {
+			r.Fail("invalid_plugin", "plugins/"+id, err.Error())
+			return
+		}
+		if !installer.validRelease(ctx, root, info, r) {
 			return
 		}
 		if os.Mkdir(filepath.Join(stage, "migrating"), 0700) != nil {
@@ -466,17 +447,35 @@ func (installer *Installer) finishPlugin(ctx context.Context, root, stage string
 	r.Fail("invalid_lock", pluginLock, "Missing installation record")
 }
 
-func (installer *Installer) validRelease(info *installInfo, r *report.Report) bool {
+func (installer *Installer) validRelease(ctx context.Context, root string, info *installInfo, r *report.Report) bool {
 	entry, ok := installer.State.Catalog().Lookup(info.ID)
 	if !ok || strings.TrimPrefix(entry.Manifest.Version, "v") != strings.TrimPrefix(info.Tag, "v") {
 		r.Fail("manifest_mismatch", "plugins/"+info.ID+"/plugin.go", "Manifest ID must match the package and version must match the Git tag")
 		return false
 	}
+	m := entry.Manifest
+	if !maps.Equal(m.Dependencies.Backend, info.Dependencies.Backend) {
+		r.Fail("manifest_mismatch", "plugins/"+info.ID+"/plugin.go", "Compiled Dependencies.Backend differs from plugin.go")
+		return false
+	}
+	if err := project.CheckBackend(ctx, root, info.ID, info.Dependencies.Backend, installer.Env); err != nil {
+		r.Fail("module_resolution_failed", "plugins/"+info.ID, err.Error())
+		return false
+	}
+	if len(m.Dependencies.Backend) > 0 {
+		if build, ok := debug.ReadBuildInfo(); ok {
+			if err := checkLinkedModules(build.Deps, m.Dependencies.Backend); err != nil {
+				r.Fail("module_resolution_failed", "plugins/"+info.ID, err.Error())
+				return false
+			}
+		}
+	}
+	info.Requires = installer.State.Catalog().Dependencies(info.ID)
+	info.Dependencies.Plugins = m.Requires
 	return true
 }
 
 func (installer *Installer) activatePlugin(ctx context.Context, root string, info *installInfo, r *report.Report) {
-	info.Requires = installer.State.Catalog().Dependencies(info.ID)
 	if info.Frontend {
 		if err := frontend.InstallPluginFrontend(ctx, root, info.ID, installer.Env); err != nil {
 			info.Status = "incomplete"

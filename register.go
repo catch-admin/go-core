@@ -43,9 +43,7 @@ func registerPlugins(reg *laravel.Registrar, catalog *plugin.Catalog, state *lif
 		for _, listener := range definition.Listeners {
 			reg.Listeners(listener.Bind(id, state.Enabled))
 		}
-		if len(definition.Ticks) > 0 || len(definition.ScheduledCalls) > 0 {
-			registerTasks(reg, id, definition, state.Enabled)
-		}
+		registerTasks(reg, id, definition, state.Enabled)
 		if definition.Routes != nil {
 			reg.Bare(func(router *routing.Router, _ *config.Config) {
 				admin := router.Prefix(prefix).JSON().Middleware(web.MiddlewareFunc(prepareRequest)).Middleware(middleware.API...)

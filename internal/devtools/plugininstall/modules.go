@@ -5,16 +5,19 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
 
+	"go.catchadmin.com/catchadmin/internal/devtools/project"
 	"go.catchadmin.com/catchadmin/internal/devtools/report"
 )
 
@@ -63,11 +66,7 @@ func readOptional(name string) ([]byte, error) {
 
 // Keep local replacements usable inside the temporary project without
 // publishing absolute paths. The host must see the staged plugins module.
-func stageMod(root, stage, dir string, src []byte, pins []*modfile.Require) error {
-	f, err := modfile.Parse("go.mod", src, nil)
-	if err != nil {
-		return err
-	}
+func stageMod(root, stage, dir string, f *modfile.File, pins []*modfile.Require) error {
 	// Reuse versions already selected by the host for imports that are new to
 	// plugins. Tidy removes unused hints before we merge the candidate.
 	have := make(map[string]bool)
@@ -77,6 +76,7 @@ func stageMod(root, stage, dir string, src []byte, pins []*modfile.Require) erro
 	for _, req := range pins {
 		if req.Mod.Path != "plugins" && !have[req.Mod.Path] {
 			f.AddNewRequire(req.Mod.Path, req.Mod.Version, true)
+			have[req.Mod.Path] = true
 		}
 	}
 	for _, rep := range f.Replace {
@@ -195,21 +195,42 @@ func (installer *Installer) pluginModules(ctx context.Context, root, stage strin
 	if err != nil {
 		return err
 	}
-	pins := host.Require
+	backend := info.Dependencies.Backend
+	packages, err := project.BackendImports(stage, info.ID, backend)
+	if err != nil {
+		return err
+	}
+	if _, err := project.BackendRequirements(host, backend); err != nil {
+		return fmt.Errorf("go.mod: %w", err)
+	}
+	pins := slices.Clone(host.Require)
+	for _, name := range slices.Sorted(maps.Keys(backend)) {
+		pins = append(pins, &modfile.Require{Mod: module.Version{Path: name, Version: backend[name]}})
+	}
 	for _, dir := range []string{"plugins", "."} {
 		name := filepath.Join(stage, dir, "go.mod")
-		before, err := os.ReadFile(name)
-		if err != nil {
-			return err
+		before, mod := src, host
+		if dir == "plugins" {
+			before, err = os.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			mod, err = modfile.Parse("plugins/go.mod", before, nil)
+			if err != nil {
+				return err
+			}
+			if _, err := project.BackendRequirements(mod, backend); err != nil {
+				return fmt.Errorf("plugins/go.mod: %w", err)
+			}
 		}
 		sums, err := readOptional(filepath.Join(stage, dir, "go.sum"))
 		if err != nil {
 			return err
 		}
-		if err := stageMod(root, stage, dir, before, pins); err != nil {
+		if err := stageMod(root, stage, dir, mod, pins); err != nil {
 			return err
 		}
-		tidy := exec.CommandContext(ctx, "go", "mod", "tidy")
+		tidy := exec.CommandContext(ctx, "go", "mod", "tidy", "-modfile=")
 		tidy.Dir = filepath.Join(stage, dir)
 		tidy.Env = append(slices.Clone(installer.Env), "GOWORK=off", "GOTOOLCHAIN=local", "GIT_TERMINAL_PROMPT=0", "PWD="+tidy.Dir)
 		if _, err := tidy.Output(); err != nil {
@@ -233,7 +254,11 @@ func (installer *Installer) pluginModules(ctx context.Context, root, stage strin
 			r.Update(filepath.Join(dir, "go.mod"), before, merged)
 			info.Modules = append(info.Modules, added...)
 		}
-		if err := stageMod(root, stage, dir, merged, nil); err != nil {
+		candidate, err := modfile.Parse(name, merged, nil)
+		if err != nil {
+			return err
+		}
+		if err := stageMod(root, stage, dir, candidate, nil); err != nil {
 			return err
 		}
 		after, err := readOptional(filepath.Join(stage, dir, "go.sum"))
@@ -246,5 +271,16 @@ func (installer *Installer) pluginModules(ctx context.Context, root, stage strin
 	}
 	slices.Sort(info.Modules)
 	info.Modules = slices.Compact(info.Modules)
+	return project.CheckBackendModules(ctx, stage, backend, packages, installer.Env)
+}
+
+// The running host can select a different module through go.work. Only check
+// linked dependencies here, since test-only imports need not be in the binary.
+func checkLinkedModules(linked []*debug.Module, pins map[string]string) error {
+	for _, dep := range linked {
+		if want, pinned := pins[dep.Path]; pinned && (dep.Replace != nil || dep.Version != want) {
+			return fmt.Errorf("host was not built with %s@%s as declared; check workspace replacements and rebuild", dep.Path, want)
+		}
+	}
 	return nil
 }

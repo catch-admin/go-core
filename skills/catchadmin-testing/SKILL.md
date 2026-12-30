@@ -9,6 +9,14 @@ description: 为 CatchAdmin 插件变更选择回归用例、运行跨模块验�
 
 静态检查核对声明。HTTP 测试覆盖必填、缺省、零值、null、越权、空列表、分页外层、业务失败和 422。核对创建与更新的差异、动态对象和禁止返回的字段。用生成类型检查前端调用，用原始快照审查公开契约变化。
 
+`catch:check --verify` 检查宿主、共享的 `plugins/go.mod` 和后台 `frontend/`。Core 在自己的模块目录中单独测试。核对 `skipped` 的原因。
+
+## 插件依赖回归
+
+用 `catch:inspect --plugin=<id> --json` 核对 `requires` 是否包含全部直接依赖。支持 `Manifest.Dependencies` 时，覆盖只用 `Requires`、只用 `Plugins`、两者合并和同名约束冲突。用 `catch:check` 验证 `Backend` 版本，包含测试和条件编译的导入。格式 1 快照比较插件约束，Go 模块精确版本另查两份 `go.mod`。
+
+用当前模板测试插件补注册、重跑同一资源、追加第二个资源和保留手写改动。检查 `tests/plugin_test.go` 与 `tests/resource_<name>_test.go`，确认无权限请求发生在授予超管权限之前。
+
 ## 多语言错误回归
 
 对同一条失败请求分别省略语言头、使用 `client.WithHeader("Accept-Language", "en-US")` 和不支持的语言。核对本地化文案、动态参数以及应用的默认语言和回退语言。测试时也要通过 `laravel.Options.Translations` 注册参与语言协商的文件。直接通过 HTTP 断言，错误对象的 `Error()` 可能只返回翻译键。
@@ -24,7 +32,7 @@ description: 为 CatchAdmin 插件变更选择回归用例、运行跨模块验�
 | 场景 | 命令与范围 |
 | --- | --- |
 | 装配与静态契约 | `go run . catch:check --plugin=admin --json`，核对权限映射、菜单和路由。实际角色行为用 HTTP 断言 |
-| 单插件 | 有 `plugins/go.mod` 时用 `go -C plugins test -count=1 ./admin/...`。插件与应用共用根目录模块时用 `go test -count=1 ./plugins/admin/...` |
+| 单插件 | 从宿主根目录执行 `go -C plugins test -count=1 ./admin/...` |
 | 跨插件 | 在共享模块用 `go -C plugins test -count=1 ./...`。岗位查询在 Admin，导出断言在 System。共享登录日志筛选时两边的类型和测试都要检查 |
 | 应用启动与插件注册 | `go test ./...` 和 `go vet ./...`，插件模块另测 |
 | 标准 Vue 后台 | `pnpm --dir frontend run test:access`、`pnpm --dir frontend run lint`、`pnpm --dir frontend run build`，按角色验证交互 |

@@ -9,6 +9,15 @@ import (
 	"github.com/Masterminds/semver/v3"
 )
 
+// Dependencies extends Requires with explicit plugin and Go module dependencies.
+type Dependencies struct {
+	Plugins map[string]string `json:"plugins,omitempty"`
+	Backend map[string]string `json:"backend,omitempty"`
+}
+
+// IsZero preserves the JSON representation of manifests without new declarations.
+func (d Dependencies) IsZero() bool { return len(d.Plugins) == 0 && len(d.Backend) == 0 }
+
 func (m Manifest) dependencies(versions map[string]*semver.Version) ([]string, error) {
 	deps := slices.Sorted(maps.Keys(m.Requires))
 	for _, id := range deps {

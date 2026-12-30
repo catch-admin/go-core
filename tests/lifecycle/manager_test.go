@@ -21,7 +21,9 @@ func dependencyChain(t *testing.T, ids ...string) *lifecycle.Manager {
 	var entries []plugin.Entry
 	for i, id := range ids {
 		m := plugin.Manifest{ID: id, Version: "1.0.0"}
-		if i > 0 {
+		if i > 1 {
+			m.Dependencies.Plugins = map[string]string{ids[i-1]: "*"}
+		} else if i > 0 {
 			m.Requires = map[string]string{ids[i-1]: "*"}
 		}
 		entries = append(entries, plugin.Entry{Manifest: m})

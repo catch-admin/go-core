@@ -4,6 +4,17 @@
 
 插件根目录的 `plugin.go` 负责注册，`operations.go` 中的 `operations()` 集中声明接口契约。`catch:make:crud` 将每个资源的五条契约追加到这里。
 
+在 `plugin.go` 的 `Manifest.Dependencies.Plugins` 声明直接依赖及版本约束，已有的 `Manifest.Requires` 仍然有效。首次生成 CRUD 时，`resources.go` 只在两处都没有声明 `admin` 时补上 `^1.0.0`。如果还依赖其他插件，在入口测试和 CRUD 测试里注册相应插件，按依赖顺序启用。
+
+需要固定第三方 Go 模块时，在 `Manifest.Dependencies.Backend` 用字面量列出全部直接导入的第三方模块和精确版本，包括测试和条件编译代码。省略标准库、插件、Core 和 Laravel。前端运行时依赖写在 `web/package.json` 的 `dependencies`。
+
+生成资源后重新编译宿主，在宿主根目录运行以下命令。
+
+```sh
+APP_ENV=testing go run . catch:gen:types --plugin=[[.ID]] --json
+APP_ENV=testing go run . catch:check --plugin=[[.ID]] --json
+```
+
 在 [中文](lang/zh-CN.json) 和 [英文](lang/en.json) 文件中使用相同的相对键，例如 `record.not_found`。Core 和 Vue 加载时都会添加 `[[.ID]].` 前缀。在 [错误包]([[.ID]]err/errors.go) 中定义具名错误，Handler 通过 `return api.Fail([[.ID]]err.RecordNotFound)` 返回 404。请求用 `Accept-Language` 选择语言。变量写作 `:name`。修改语言文件后重新编译宿主并构建前端。
 
 在宿主根目录运行 `go -C plugins test ./[[.ID]]/...`。注册后可用 `laravel catch:inspect --plugin=[[.ID]] --json` 查看声明。

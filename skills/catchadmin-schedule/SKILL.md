@@ -7,6 +7,8 @@ description: 在 CatchAdmin 插件中注册固定周期任务或后台可配置�
 
 先在插件入口核对 `plugin.Definition`。按执行周期由代码指定还是由管理员配置来选择注册方式。将业务处理函数与调度注册分开，避免同一业务重复调度。
 
+调度回调直接使用其他插件的服务时，在 `Manifest.Dependencies.Plugins` 或原有 `Manifest.Requires` 中声明对应插件。调度测试要覆盖依赖停用后的行为。第三方 Go 模块版本不参与插件启停。
+
 ## 固定周期
 
 周期随代码发布时，用 `Definition.ScheduledCalls` 注册 `plugin.ScheduledCall`。设置唯一的 `Name`、`Run func(context.Context) error` 和 `Configure func(*schedule.Task)`。在 `Configure` 里指定频率，按执行时长与部署方式选择单节点运行和防重叠。从项目根目录运行 `go list -m -f '{{.Dir}}' go.catchadmin.com/catchadmin`，查看返回目录下的 `docs/02-plugins.md`。

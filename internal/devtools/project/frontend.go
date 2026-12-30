@@ -3,8 +3,13 @@ package project
 
 import (
 	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 
 	"go.catchadmin.com/catchadmin/internal/devtools/report"
@@ -58,4 +63,27 @@ func packageManager(root *os.Root, dir, declared string) string {
 		manager = name
 	}
 	return manager
+}
+
+// Package specs may include private URLs or local paths. Expose version ranges
+// and tags in reports, leaving the original manifest untouched for pnpm.
+var npmVersion = regexp.MustCompile(`^(?:workspace:)?[a-zA-Z0-9~^*<=>][0-9a-zA-Z.*<>=~^+| -]*$`)
+
+// PluginFrontend reports the authored workspace manifest, including an empty package.
+func PluginFrontend(files fs.FS) (map[string]string, bool, error) {
+	data, err := fs.ReadFile(files, "web/package.json")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	var pkg *struct {
+		Dependencies map[string]string `json:"dependencies"`
+	}
+	if err := json.Unmarshal(data, &pkg); err != nil || pkg == nil {
+		return nil, false, fmt.Errorf("invalid web/package.json")
+	}
+	maps.DeleteFunc(pkg.Dependencies, func(_ string, version string) bool { return !npmVersion.MatchString(version) })
+	return pkg.Dependencies, true, nil
 }

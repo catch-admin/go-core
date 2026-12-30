@@ -9,6 +9,8 @@ go run . catch:plugin:enable announcement
 go run . catch:plugin:disable announcement
 ```
 
+注册时合并 `Manifest.Requires` 与 `Manifest.Dependencies.Plugins`。启用顺序和停用保护都使用合并后的插件关系。`Backend` 记录 Go 模块版本，`web/package.json` 管理前端依赖，两者都不参与插件启停。
+
 - **启停状态**　`catchadmin_plugins` 按 `plugin_id` 保存启用记录。插件及其全部传递依赖都有启用记录时，插件才生效。停用会删除该插件的记录。标记为 `Permanent` 的插件启用后无法停用。例如，B 直接或间接依赖 A。只要 B 的启用记录仍在，就不能停用 A，即使 B 因缺少其他依赖而未生效。[状态管理](../internal/lifecycle/manager.go)
 - **查询**　`catchadmin.From(ctx).List(ctx)` 按插件 ID 返回有效状态及反向操作的限制。`catch:plugin:list` 同时显示清单中的标题和描述。`Active(ctx)` 按注册顺序返回已启用清单，只需插件 ID 时用 `ActiveIDs(ctx)`。路由、鉴权与导航共用当前请求开始时的插件状态。[Runtime](../catchadmin.go)
 - **启用钩子**　启用时先检查依赖。插件声明了 `BeforeEnable` 时，使用 `go run . catch:plugin:enable <id> [setup]`，命令调用 `EnableWith(ctx, id, setup)`，省略参数时传入空字符串。后台直接调用 `Enable(ctx, id)` 启用这类插件会遇到 `setup` 限制。停用后再次启用会重新执行钩子，已有启用记录时跳过钩子。

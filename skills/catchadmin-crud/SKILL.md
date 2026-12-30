@@ -7,6 +7,14 @@ description: 在 CatchAdmin 插件中生成或修改业务资源，处理模型�
 
 标准插件骨架可用生成器。先检查现有模型、入口、路由和迁移，已有资源直接修改业务源码。定制入口按相邻资源接入，保留已有注册方式。
 
+## 核对生成器与入口
+
+使用与宿主编译时相同的 Core 生成代码。入口保留 `entry := plugin.Entry{...}`、`Plugin: plugin.Definition{Operations: operations(), Locales: locales}` 和 `return entry`。首次生成资源会在返回前插入 `registerResources(&entry)` 和资源注册调用。
+
+- 新模板同时检查 `Manifest.Dependencies.Plugins` 与 `Manifest.Requires`。只有两处都未声明 `admin` 时才补 `^1.0.0`。默认值写入 `Dependencies.Plugins`。
+- 为旧插件追加资源前，检查 `resources.go` 和 `tests/plugin_test.go`。旧测试可能只根据 `Requires` 注册 Admin。改用新约束时同步核对两处判断，保留原约束和其他依赖。
+- 入口测试会注册 Admin 测试桩。CRUD 测试使用真实 Admin，先验证访客 401 和普通账号 403，再提权并重新登录。需要其他插件时补齐注册和启用顺序。旧模板和手写改动都可能触发 `file_conflict`。核对差异，保留业务代码。
+
 ## 生成新资源
 
 生成器要求分页，不接受 `features.pagination: false`、`features.import: true` 或 `features.export: true`。XLSX 动作按 `catchadmin-excel` 单独接入。生成器不接受 `admin` 作为目标插件，新增 Admin 资源时沿用相邻资源的源码结构。以下以已注册的公告插件为例，在项目根目录设置 `APP_ENV=local` 或 `APP_ENV=testing` 后预览。

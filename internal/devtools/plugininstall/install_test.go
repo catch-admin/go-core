@@ -326,9 +326,16 @@ test ! -f fail
 	writeFixture(t, root, "frontend/package.json", []byte("{}"))
 	work := filepath.Join(root, "go.work")
 	writeFixture(t, root, "go.work", []byte("go 1.27\nuse (\n .\n ./plugins\n)\n"))
-	installer.Env = append(installer.Env, "GOWORK="+work)
+	// Ignore an unrelated module override but retain the host's build tags.
+	main, err := os.ReadFile(filepath.Join(root, "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, "main.go", append([]byte("//go:build installfixture\n\n"), main...))
+	installer.Env = append(installer.Env, "GOWORK="+work, "GOFLAGS=-modfile=absent.mod -tags=installfixture")
 	source := githubRelease{Repository: "acme/articles"}
-	client := demoClient(t, demoPlugin)
+	const pins = `Dependencies:plugin.Dependencies{Backend:map[string]string{"example.org/fixture":"v1.0.0"}}`
+	client := demoClient(t, strings.Replace(demoPlugin, `ID:"article"`, `ID:"article",`+pins, 1))
 	result := &report.Report{}
 	installer.fetchPlugin(ctx, root, client, source, result)
 	if result.Failed() || !slices.Equal(result.Data.(*installInfo).Enabled, []string{"article"}) {
@@ -346,7 +353,10 @@ test ! -f fail
 			t.Fatalf("dependency not added to %s: %v", file, err)
 		}
 	}
-	catalog, err := plugin.NewCatalog(plugin.Entry{Manifest: plugin.Manifest{ID: "article", Version: "1.10.0"}})
+	catalog, err := plugin.NewCatalog(plugin.Entry{Manifest: plugin.Manifest{
+		ID: "article", Version: "1.10.0",
+		Dependencies: plugin.Dependencies{Backend: map[string]string{"example.org/fixture": "v1.0.0"}},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,6 +370,17 @@ test ! -f fail
 	if err := os.Symlink(filepath.Join(".pnpm", "pkg"), filepath.Join(modules, "pkg")); err != nil {
 		t.Fatal(err)
 	}
+	mod, err := os.ReadFile(filepath.Join(root, "plugins/go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, "plugins/go.mod", bytes.ReplaceAll(mod, []byte("example.org/fixture v1.0.0"), []byte("example.org/fixture v1.0.1")))
+	drift := &report.Report{}
+	installer.fetchPlugin(ctx, root, client, source, drift)
+	if !drift.Failed() || drift.Issues[0].Code != "module_resolution_failed" {
+		t.Fatalf("module drift before frontend retry: %+v", drift.Issues)
+	}
+	writeFixture(t, root, "plugins/go.mod", mod)
 	writeFixture(t, root, "frontend/fail", nil)
 	failed := &report.Report{}
 	installer.fetchPlugin(ctx, root, client, source, failed)

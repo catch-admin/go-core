@@ -50,7 +50,7 @@ go get go.catchadmin.com/catchadmin@latest
 go list -m go.catchadmin.com/catchadmin
 ```
 
-需要固定版本时，将 `@latest` 换成目标模块标签。`go list -m` 用于查看 Go 模块版本。注册插件时，`Manifest.Core` 约束匹配的是 [`plugin.ContractVersion`](plugin/manifest.go)。
+需要固定版本时，将 `@latest` 换成目标模块标签。`go list -m` 用于查看 Go 模块版本。宿主选择 Core 模块版本。`Manifest.Core` 已弃用。插件可沿用 `Requires`，或使用 [`Manifest.Dependencies`](docs/02-plugins.md) 声明插件和 Go 模块依赖。
 
 在 `bootstrap/app.go` 中引入以下三个包。这里使用[骨架中的本地模块 `plugins`](https://github.com/catch-admin/go/blob/main/plugins/plugins.go)，其 `All()` 返回 `[]plugin.Entry`。自建应用请使用自己的清单包路径。
 

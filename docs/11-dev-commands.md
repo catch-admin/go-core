@@ -17,17 +17,19 @@ laravel catch:plugin:install zhangsan/article@v1.0.0
 
 首次安装按以下顺序执行。
 
-1. 检查插件目录、注册 ID 和来源是否冲突。在项目的临时副本中加入插件源码和入口，依次在 `plugins/` 和项目根目录执行 `go mod tidy`。缺失模块的初次版本由 Go 解析。若需更改已有依赖版本或 Go 版本，命令停止并报告冲突。
+1. 检查插件目录、注册 ID 和来源是否冲突。在项目的临时副本中加入插件源码和入口，依次在 `plugins/` 和项目根目录执行 `go mod tidy`。声明了 `Manifest.Dependencies.Backend` 时先固定精确版本，验证实际导入的模块归属。省略时由 Go 解析缺失模块的初次版本。若需更改已有依赖版本或 Go 版本，命令停止并报告冲突。
 2. 依赖解析成功后，将源码写入 `plugins/<id>/`，更新 `plugins/plugins.go` 和所需的模块文件。项目根目录的 `plugins.lock` 记录仓库、Tag、提交和源码摘要，建议与插件源码和依赖文件一同纳入版本控制。
 3. 安装器通过一次 `go run` 加载新入口。缺失或不兼容的插件依赖会阻止安装，请先安装所需插件。
-4. 如果插件含有 `web/package.json`，安装器在 `frontend/` 中按目录筛选目标插件并安装依赖，更新共享锁文件。工作区的 `packages` 需包含 `../plugins/*/web`。预览只报告 `data.frontend`，不会执行 pnpm。正式安装禁用安装脚本。前端安装失败时保留源码和注册，暂停迁移和启用，修复后用相同版本重试。
+4. 如果插件含有 `web/package.json`，安装器在 `frontend/` 中按目录筛选目标插件并安装依赖，更新共享锁文件。工作区的 `packages` 需包含 `../plugins/*/web`。预览报告 `data.frontend` 和可选的 `data.frontend_dependencies`，不会执行 pnpm。正式安装禁用安装脚本。前端安装失败时保留源码和注册，暂停迁移和启用，修复后用相同版本重试。
 5. 按依赖顺序执行所有直接和间接依赖的待处理迁移，再执行目标插件的迁移。已启用的依赖也会检查，项目本身和无关插件的迁移保持原状。在一个事务中按依赖顺序启用停用的插件和目标插件，沿用 `catch:plugin:enable` 的空初始化参数和菜单同步事件。重载常驻服务，含页面的插件需重新构建并发布前端。
 
 **失败恢复**　加载失败会恢复本次修改的文件，遇到并发修改则保留现场并报告。进入数据库阶段后保留源码和已完成的迁移，启用失败会回滚本次启用事务。MySQL 的 DDL 可能局部生效，重试前请核对迁移记录和表结构。
 
-**重试**　已有锁定记录时，使用 `plugins.lock` 中的仓库和 Tag。同一插件 ID 对应的仓库、Tag、提交或下载源码的摘要与锁定记录不同会报 `source_conflict`。本地插件的源码摘要与锁定记录不符，或入口未注册，会报 `local_changes`。校验通过后，安装器复用已注册的插件，继续安装前端依赖、执行待处理迁移并启用插件。
+**重试**　已有锁定记录时，使用 `plugins.lock` 中的仓库和 Tag。同一插件 ID 对应的仓库、Tag、提交或下载源码的摘要与锁定记录不同会报 `source_conflict`。本地插件的源码摘要与锁定记录不符，或入口未注册，会报 `local_changes`。首次加载和锁定重试均核对插件版本，并逐项比对 `Backend` 的模块路径和版本。插件依赖由编译后的 Catalog 校验，锁定版本的预览也使用该结果。校验通过后，安装器复用已注册的插件，继续安装前端依赖、执行待处理迁移并启用插件。
 
-`--json` 的 `data` 提供 `id`、`repository`、`tag`、`commit`、`sha256`、`requires`、`added_modules`、`frontend`、`migrations_started`、`enabled` 和 `status`。`frontend` 表示插件是否包含 `web/package.json`。预览的 `requires` 只列出能从清单字面量读出的依赖，动态声明以实际加载为准。迁移列表包含已开始执行的项目，失败时请结合 `issues` 和 `migrate:status` 核对结果。
+`--json` 的 `data` 提供 `id`、`repository`、`tag`、`commit`、`sha256`、`requires`、`added_modules`、`frontend`、`migrations_started`、`enabled` 和 `status`。`frontend` 表示插件是否包含 `web/package.json`。首次安装预览只检查 `Entry()` 直接返回或通过 `:=` 声明后返回的清单。生成 CRUD 时的注册调用不会跳过已声明的插件版本检查。动态追加的依赖以实际加载为准。请在返回的清单中直接填写 `Dependencies.Backend` 字面量。迁移列表包含已开始执行的项目，失败时请结合 `issues` 和 `migrate:status` 核对结果。
+
+首次预览的 `data.dependencies` 只包含静态可读的约束和模块版本。正式加载和锁定重试成功后，`requires` 和 `dependencies.plugins` 返回实际插件 ID 和生效的版本约束。`catch:inspect` 保留 `title` 和有效的 `requires` 映射，按声明输出 `dependencies`。两条命令的 `frontend_dependencies` 来自 `web/package.json` 的运行时依赖，省略本地路径和仓库地址。模块检查以关闭 go.work 后的宿主和插件模块为准。正式加载及重试时还会根据可用的构建信息核对已链接模块，若声明的模块被替换或版本不符则停止。本地工作区另有替换时，可用 `go list -m all` 复核实际构建版本。
 
 ### 手动安装插件的前端依赖
 
@@ -55,8 +57,8 @@ laravel catch:agent:init --json
 
 | 任务 | Skill |
 | --- | --- |
-| 创建、安装和装配插件，接入事件、通知与设置页 | [catchadmin-plugin](../skills/catchadmin-plugin/SKILL.md) |
-| 生成资源、修改字段、共享查询、树与批量写入 | [catchadmin-crud](../skills/catchadmin-crud/SKILL.md) |
+| 创建、安装和装配插件，核对依赖，接入事件、通知与设置页 | [catchadmin-plugin](../skills/catchadmin-plugin/SKILL.md) |
+| 生成资源、核对 CRUD 模板、修改字段、共享查询、树与批量写入 | [catchadmin-crud](../skills/catchadmin-crud/SKILL.md) |
 | 请求与响应、错误翻译、OpenAPI 和跨插件类型生成 | [catchadmin-api](../skills/catchadmin-api/SKILL.md) |
 | Vue 页面、路由、组件、表单与流式请求 | [catchadmin-frontend](../skills/catchadmin-frontend/SKILL.md) |
 | 菜单同步、角色授权、行与字段权限 | [catchadmin-permission](../skills/catchadmin-permission/SKILL.md) |
@@ -191,7 +193,7 @@ laravel catch:check:upgrade --from=releases/v1.json --json
 
 [比较逻辑](../internal/devtools/contract/upgrade.go)按基准中的插件 ID、路由名和接口分支的 `When` 匹配。以下情况会报错。
 
-- 基准插件被移除或版本降低。修改 `Manifest.Core` 后，基准快照的 `core` 不满足新约束。
+- 基准插件被移除或版本降低。升级检查忽略已弃用的 `Manifest.Core`。格式 1 快照保留顶层 `core`，并按合并后的 `requires` 比较插件约束。
 - 插件新增依赖，或基准中收录的依赖插件版本不满足当前约束。
 - 已声明的权限键、迁移、路由或接口分支被移除。已注册迁移的文件 SHA-256 发生变化。
 - 路由的方法、URI、域名、中间件顺序或内容、推导出的权限键发生变化。
@@ -257,17 +259,21 @@ laravel catch:check --plugin=admin --verify --json
 
 | 步骤 | 范围 |
 | --- | --- |
-| `contracts`、`permissions` | 普通检查及插件 Vue、TS 文件中 `hasAction('权限键')` 的字面量。动态权限和实际授权仍需业务测试 |
+| `contracts`、`permissions` | 普通检查及插件 Vue、TS 文件中 `hasAction('权限键')` 的字面量。插件没有 `web/` 目录时，`permissions` 标记为 `skipped`。动态权限和实际授权仍需业务测试 |
 | `api_types` | 使用与 `catch:gen:types` 相同的逻辑，在内存中比对已有的 `web/types/api.generated.ts`。文件缺失且检查器识别到本插件对它的导入或重新导出时，报 `api_types_missing`。文件缺失且未识别到引用时跳过。手写类型需另行核对 |
 | `database` | 只读检查所选插件注册的迁移是否待运行，核对默认库中的表、模型列是否存在。动态表名、列类型转换、索引和数据内容需另查 |
-| `go_build`、`go_vet`、`go_test` | 编译应用，针对选中插件运行静态检查与测试，识别独立插件模块。省略 `--plugin` 会检查应用、存在独立 `go.mod` 的 `core/` 和插件模块。测试计数按顶层测试统计 |
-| 前端 | 优先检查 `web/`、`frontend/`，都不存在时检查根工程。运行声明的 `typecheck`、`type-check` 或 `types:check` 和 `build`。构建内已有 `vue-tsc --noEmit` 时可合并为一步。省略 `--plugin` 时，构建后还会执行已声明的 `test:access` 和 `lint`，分别记录为 `frontend_test` 和 `frontend_lint` |
+| `go_build`、`go_vet`、`go_test` | 编译应用，针对选中插件运行静态检查与测试。省略 `--plugin` 时检查应用和 `plugins/go.mod` 对应的插件模块。缺少插件模块时报告跳过。Core 在其仓库中单独验证。测试计数按顶层测试统计 |
+| 前端 | 后台只检查 `frontend/package.json`。页面在 `frontend/src/views/` 或 `plugins/<id>/web/pages/` 中查找。运行声明的 `typecheck`、`type-check` 或 `types:check` 和 `build`。构建内已有 `vue-tsc --noEmit` 时可合并为一步。省略 `--plugin` 时，构建后还会执行已声明的 `test:access` 和 `lint`，分别记录为 `frontend_test` 和 `frontend_lint` |
 
 读取 `data.verification.status` 和 `steps[]`。`planned` 表示预览，`passed` 表示检查通过，`partial` 表示存在警告或跳过项，`failed` 表示发现错误并返回退出码 1。`partial` 的退出码为 0，需检查各步的 `reason`、`skipped_tests` 和顶层 `issues`，不能据此认定所有项目都已通过。
 
 外部命令逐项运行，单项超时为 10 分钟。失败后继续独立检查。报告只保留定位信息，按 `issues[].code`、`path`、`line`、`column` 和 `suggestion` 排查。需要完整日志时，在步骤的 `dir` 下重跑 `command` 数组中的命令。例如 `model_column_missing` 应先比对模型的 `db` 标签、连接和迁移，`api_types_stale` 应先预览 `catch:gen:types` 并核对接口变化。
 
 ### CRUD 配置
+
+首次生成资源会在 `plugin.go` 的 `return entry` 前调用 `registerResources(&entry)`。它在 `resources.go` 注册路由和迁移，检查 `Manifest.Requires` 与 `Manifest.Dependencies.Plugins`，两处都缺少 `admin` 时才补 `^1.0.0`。默认约束写入 `Dependencies.Plugins`。
+
+同一模板生成的文件内容一致时，重跑不会重复写入。已有文件与模板不一致会触发 `file_conflict`，包括旧模板生成的文件。先核对差异和手写改动，并按[测试指南](07-testing.md#验证生成的插件)检查入口和资源测试。
 
 资源名用单数 PascalCase，字段和表名用 snake_case，路由段用 kebab-case。`name` 若填写必须与命令一致。当前使用分页，Excel 操作按 [Excel 任务](09-tasks.md) 单独实现。配置只在生成时读取。
 

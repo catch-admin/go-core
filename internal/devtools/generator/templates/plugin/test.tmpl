@@ -10,7 +10,9 @@ import (
 func TestPluginEntry(t *testing.T) {
 	entry := subject.Entry()
 	entries := []plugin.Entry{entry}
-	if _, required := entry.Manifest.Requires["admin"]; required {
+	_, required := entry.Manifest.Requires["admin"]
+	_, declared := entry.Manifest.Dependencies.Plugins["admin"]
+	if required || declared {
 		entries = append(entries, plugin.Entry{Manifest: plugin.Manifest{ID: "admin", Version: "1.0.0"}})
 	}
 	catalog, err := plugin.NewCatalog(entries...)

@@ -15,7 +15,7 @@ func Admin(router *routing.Router) {
 }
 ```
 
-提供认证或授权中间件的插件在入口中登记契约。标准 Admin 已登记 `Authenticate` 和 `Permission`，使用标准 Admin 中间件的业务插件只需在 `Manifest.Requires` 声明 `admin`，不重复登记。
+提供认证或授权中间件的插件在入口中登记契约。标准 Admin 已登记 `Authenticate` 和 `Permission`，使用标准 Admin 中间件的业务插件只需在 `Manifest.Requires` 或 `Manifest.Dependencies.Plugins` 声明 `admin`，不重复登记。
 
 ```go
 Plugin: plugin.Definition{
@@ -27,7 +27,7 @@ Plugin: plugin.Definition{
 }
 ```
 
-此例允许访客查看列表，登录后可查看自己的记录，新增记录还需要 `entries.store` 权限。使用 Admin 中间件的其他插件须在 `Manifest.Requires` 显式声明 `admin` 及版本约束，在 `Manifest.Permissions` 声明 `entries.store`，按需在 `Manifest.Menus` 配置页面和按钮。[插件契约](02-plugins.md)
+此例允许访客查看列表，登录后可查看自己的记录，新增记录还需要 `entries.store` 权限。使用 Admin 中间件的其他插件须在 `Manifest.Requires` 或 `Manifest.Dependencies.Plugins` 显式声明 `admin` 及版本约束，在 `Manifest.Permissions` 声明 `entries.store`，按需在 `Manifest.Menus` 配置页面和按钮。[插件契约](02-plugins.md)
 
 `plugin.NewCatalog` 用临时 Router 校验路由名、路径和冲突。路由名全局唯一，可用点号分段，每段以英文字母开头，后续可用英文字母、数字、下划线和连字符。若路由名与其他插件声明的权限键相同，须显式依赖该插件。应用挂载路由时再次调用回调，两次声明应一致且无外部副作用。数据库查询和业务写入放在请求处理阶段。[路由校验](../plugin/routes.go) · [应用路由](https://github.com/catch-admin/go/tree/main/routes)
 
@@ -93,7 +93,7 @@ Plugin: plugin.Definition{
 
 文件名使用语言标签。JSON 顶层使用扁平的相对键，注册时自动加上插件 ID 前缀。例如，Go 代码用 `announcement.title`，Vue 模板用 `{{ $t('announcement.title') }}`。语言文件只放可以公开的文字。更新后重新编译 Go 应用并构建前端。
 
-[后端注册语言包](../translations.go)时优先读取 `lang/*.json`，仅当 `lang/` 目录不存在时才读取 `locales/*.json`。如果 `lang/` 存在但没有 JSON 文件，注册会失败。[Vue 后台](https://github.com/catch-admin/go/blob/main/frontend/src/locales/catalogs.ts) 只加载 `@plugins/*/lang/*.json`。
+[后端注册语言包](../translations.go)和 [Vue 后台](https://github.com/catch-admin/go/blob/main/frontend/src/locales/catalogs.ts) 统一读取插件的 `lang/*.json`。设置了 `Definition.Locales` 时，至少嵌入一个语言文件，否则插件注册失败。升级前将旧目录 `locales/` 改为 `lang/`，同时更新 `//go:embed lang/*.json` 并重新编译。
 
 翻译变量用 `:title` 这样的占位符，调用时传入对应的名称和值，例如 `api.FieldError("title", "announcement.title_taken", "title", title)`。插件译文的键为空或只含空白、翻译值包含 `{{.` 时，注册会失败。
 

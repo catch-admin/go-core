@@ -4,12 +4,13 @@
 
 | 改动 | 注册契约 |
 | --- | --- |
-| `Manifest.ID / Version / Core` | ID 匹配 `^[a-z][a-z0-9]*$`。`Version` 用严格 SemVer，可带前缀 `v`。填写 `Core` 时，版本约束必须匹配 [`plugin.ContractVersion`](../plugin/manifest.go)（`0.1.0`）。`plugin.Version` 与该常量同值。 |
+| `Manifest.ID / Version / Core` | ID 匹配 `^[a-z][a-z0-9]*$`。`Version` 用严格 SemVer，可带前缀 `v`。`Core` 已弃用，保留旧值供读取。Core 模块由宿主选择。 |
 | `Manifest.Title / Description` | 可选的显示名称和用途说明，JSON 字段为 `title` 和 `description`。插件管理页在标题为空时显示 ID。依赖和启停始终使用 ID。 |
-| `Manifest.Requires` | 键为依赖插件 ID，值为版本约束。使用 Admin 中间件的其他插件须在此声明对 `admin` 的依赖。依赖先注册，就绪插件按 ID 排序。环、缺失依赖、版本冲突均阻止启动。 |
-| `Permissions / Menus` | 权限键全局唯一。引用外部插件的权限键须在 Requires 声明其所有者。菜单名和非空的完整菜单路径各自唯一。子菜单的相对路径按父级路径拼接。 |
+| `Manifest.Dependencies.Backend` | 可选的第三方 Go 模块精确版本，安装时解析，不参与启停。 |
+| `Manifest.Requires` 或 `Manifest.Dependencies.Plugins` | 键为依赖插件 ID，值为版本约束。使用 Admin 中间件的其他插件须在此声明对 `admin` 的依赖。依赖先注册，就绪插件按 ID 排序。环、缺失依赖、版本冲突均阻止启动。 |
+| `Permissions / Menus` | 权限键全局唯一。引用外部插件的权限键须直接依赖其所有者。菜单名和非空的完整菜单路径各自唯一。子菜单的相对路径按父级路径拼接。 |
 | `Manifest.PermissionTitles` | 可选。用权限键映射独立按钮的默认标题，JSON 字段为 `permission_titles`。键须已在本插件的 `Permissions` 中声明。未指定标题时显示权限键，已导入的标题保持不变。 |
-| `Manifest.PermissionMenus` | 可选。将本插件的独立权限键映射到页面的 `Menu.Name`，JSON 字段为 `permission_menus`。目标页面须有 `Component`，跨插件时须在 `Requires` 中直接声明页面所属插件。同一权限不能同时放入本插件的 `Menu.Actions`。 |
+| `Manifest.PermissionMenus` | 可选。将本插件的独立权限键映射到页面的 `Menu.Name`，JSON 字段为 `permission_menus`。目标页面须有 `Component`，跨插件时须直接声明页面所属插件。同一权限不能同时放入本插件的 `Menu.Actions`。 |
 | `Menu.Icon / Hidden / Meta` | `Icon` 指定图标，`Hidden` 控制菜单显隐。`Meta` 用 [plugin.MenuMeta](../plugin/manifest.go) 声明链接、页面缓存、标签、徽章、高亮路径和打开方式。 |
 | `Menu.Actions` | 每项 `plugin.MenuAction` 声明操作标题和权限键，JSON 字段为 `actions`。菜单消费者按权限筛选操作，Admin 的 `middleware.Permission{}` 用路由名匹配权限键。 |
 | `Definition.Routes` | 传入 `func(*routing.Router)`，例如 `plugin.Definition{Routes: routes.Admin}`。回调通过 Laravel Router 注册命名路由和中间件。[示例](04-http-access.md) |
@@ -24,11 +25,32 @@
 | `Definition.Operations / PermissionActions` | 每条路由用 [Operation](12-openapi.md) 关联实际请求和响应类型。缺少声明时，`catch:check` 报告 `unknown_operation` 警告。`PermissionActions` 记录复用的权限键。 |
 | `Definition` 其他贡献 | 迁移、种子、命令和监听器分别填入 `Migrations`、`Seeders`、`Commands`、`Listeners`。 |
 
-[`catch:check`](../internal/devtools/verify/check.go) 按名称查找每个已登记的认证或授权中间件的提供者。路由所属插件可以自行提供，或在 `Manifest.Requires` 中直接声明至少一个对应提供者，否则报 `missing_dependency`。例如，`mall` 使用 `member` 提供的认证中间件时，直接依赖 `member` 即可。授权中间件必须排在认证中间件之后。
+[`catch:check`](../internal/devtools/verify/check.go) 按名称查找每个已登记的认证或授权中间件的提供者。路由所属插件可以自行提供，或在 `Manifest.Requires` 或 `Manifest.Dependencies.Plugins` 中直接声明至少一个对应提供者，否则报 `missing_dependency`。例如，`mall` 使用 `member` 提供的认证中间件时，直接依赖 `member` 即可。授权中间件必须排在认证中间件之后。
 
 用 `plugin.Definition{Commands: []laravel.Command{&RefreshAnnouncements{}}}` 注册命令。命令类型实现 `Name`、`Description` 和 `Run`，按需实现 `Arguments`、`Aliases` 和 `Flags`。Laravel 解析参数和别名，调用 `Run` 前会检查插件状态。以结构体指针注册的命令每次调用时浅拷贝接收者，flag 通常绑定到接收者字段。[命令适配](../plugin/command.go) · [菜单同步命令](https://github.com/catch-admin/go/blob/main/plugins/admin/commands/sync_menus.go)
 
 `plugin.NewCatalog(entries...)` 可单独检查插件清单、依赖、中间件契约和插件之间的名称冲突。校验时使用临时 Router，应用挂载路由时再次调用路由回调。回调应只注册路由，保持结果一致且无外部副作用。与 Laravel 内置命令重名、使用框架保留的 flag 等问题在创建应用时报告。[注册校验](../plugin/catalog.go) · [冲突测试](../tests/plugin/catalog_test.go)
+
+## 同时声明插件和 Go 模块
+
+在 `plugin.Manifest` 中按需声明依赖。下面的插件使用 Admin 登录，并直接导入 `golang.org/x/mod/modfile`。
+
+```go
+Dependencies: plugin.Dependencies{
+    Plugins: map[string]string{"admin": "^1.0.0"},
+    Backend: map[string]string{"golang.org/x/mod": "v0.42.0"},
+},
+```
+
+- `Plugins` 和 `Requires` 按插件 ID 合并。同一 ID 的约束去掉首尾空白后必须相同。注册后的 `Requires` 包含全部直接依赖。只使用一种写法即可。
+- `Backend` 可省略。填写时，在 `Entry()` 中直接返回插件入口，或用 `:=` 声明局部变量后返回。用字面量列出插件直接导入的全部第三方 Go 模块及精确版本，包括测试和条件编译代码。标准库、宿主插件、Core 和 Laravel 由宿主管理。包路径要换成所属模块路径，版本可使用完整伪版本。
+- 首次安装预览读取 `Requires` 和 `Dependencies.Plugins` 的字面量，后续动态改写可能使预览与实际结果不同。正式安装、锁定重试及其预览以编译后的 Catalog 为准。
+- 安装器在临时副本中按 `Backend` 解析模块，编译后逐项核对模块和版本。已有版本冲突时先核对宿主和插件两个 `go.mod`。运行 `catch:check` 核对实际导入和声明。前端依赖继续写在 `web/package.json` 的 `dependencies`。
+- CRUD 模板检查 `Requires` 和 `Dependencies.Plugins`。只有两处都没有声明 `admin` 时才在 `Dependencies.Plugins` 补上 `^1.0.0`。为已有插件追加资源时，核对 `resources.go` 和 `tests/plugin_test.go` 是否都能识别这两个字段。
+
+入口测试和 CRUD 测试只预置 Admin。声明其他直接依赖后，在测试中注册对应插件，并按需启用它们。
+
+清单使用具名字段初始化。新字段会改变按位置初始化的参数个数。旧版严格解码器只接受省略 `dependencies` 的清单。两个映射都为空时，序列化会自动省略该字段。
 
 ## 定时任务
 

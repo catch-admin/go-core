@@ -41,7 +41,7 @@ func Plugin(ctx context.Context, catalog *plugin.Catalog, id, title string, regi
 		r.Fail("plugin_id_taken", dir+"plugin.go", "The host already provides a plugin with ID "+id)
 		return
 	}
-	spec := struct{ ID, Title, Core string }{id, cmp.Or(title, id), "^" + plugin.ContractVersion}
+	spec := struct{ ID, Title string }{id, cmp.Or(title, id)}
 	render(r, "plugin", dir, spec, []target{
 		{"entry", "plugin.go"},
 		{"operations", "operations.go"},

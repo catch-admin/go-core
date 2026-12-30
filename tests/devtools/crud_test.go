@@ -16,6 +16,10 @@ func TestCRUDGenerator(t *testing.T) {
 	c.Command(command + " --dry-run").AssertSuccessful().AssertOutputContains("plugins/article/web/pages/post/index.vue").
 		AssertOutputContains(`"path":"plugins/article/operations.go","action":"update"`)
 	dir := filepath.Join(root, "plugins", "article")
+	if strings.Contains(generatedText(t, dir, "plugin.go"), "Core:") ||
+		!strings.Contains(generatedText(t, dir, "tests/plugin_test.go"), "entry.Manifest.Dependencies.Plugins") {
+		t.Fatal("unexpected plugin dependency template")
+	}
 	if strings.Contains(generatedText(t, dir, "operations.go"), "article.posts") {
 		t.Fatal("preview wrote operations")
 	}
@@ -49,6 +53,16 @@ func TestCRUDGenerator(t *testing.T) {
 			}
 		}
 	}
+	shared := generatedText(t, dir, "resources.go")
+	if !strings.Contains(shared, `entry.Manifest.Dependencies.Plugins["admin"] = "^1.0.0"`) || strings.Contains(shared, `entry.Manifest.Requires["admin"] =`) {
+		t.Fatalf("new CRUD must default to Dependencies.Plugins: %s", shared)
+	}
+	test := generatedText(t, dir, "tests/resource_post_test.go")
+	_, afterDenied, denied := strings.Cut(test, "client.GetJSON(path).AssertForbidden()")
+	_, afterPromotion, promoted := strings.Cut(afterDenied, `"is_super_admin": true`)
+	if !denied || !promoted || !strings.Contains(afterPromotion, "admintest.Login(") {
+		t.Fatal("expected a forbidden request before promotion and a fresh login afterwards")
+	}
 	for _, file := range []string{"resource_post.go", "resource_category.go", "resources.go"} {
 		if strings.Contains(generatedText(t, dir, file), "Operation") {
 			t.Fatalf("unexpected operation declaration in %s", file)
@@ -71,6 +85,14 @@ func TestCRUDGenerator(t *testing.T) {
 	}
 	if data, err := os.ReadFile(filepath.Join(dir, "plugin.go")); err != nil || strings.Contains(string(data), "registerProduct") {
 		t.Fatalf("mutated entry on conflict: %v %s", err, data)
+	}
+	custom := shared + "// custom registration\n"
+	if err := os.WriteFile(filepath.Join(dir, "resources.go"), []byte(custom), 0644); err != nil {
+		t.Fatal(err)
+	}
+	c.Command("catch:make:crud article Tag --json").AssertFailed().AssertOutputContains("file_conflict").AssertOutputContains("resources.go")
+	if generatedText(t, dir, "resources.go") != custom {
+		t.Fatal("overwrote customized resource registration")
 	}
 }
 

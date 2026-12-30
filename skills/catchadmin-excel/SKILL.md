@@ -26,7 +26,7 @@ exceltask.Resource("positions", handlers.Position{}).
 
 ## 连接路由与任务
 
-业务插件使用 Admin 中间件时须直接依赖 `admin`，先挂 `middleware.Authenticate{}` 再挂 `middleware.Permission{}`。模板复用导入权限时，让 `Permission{Action: key}` 与 `Definition.PermissionActions` 的映射一致。补齐菜单、动作权限和 `operations.go`。
+业务插件使用 Admin 中间件时，在 `Manifest.Dependencies.Plugins` 或原有 `Manifest.Requires` 中直接声明 `admin`，先挂 `middleware.Authenticate{}` 再挂 `middleware.Permission{}`。模板复用导入权限时，让 `Permission{Action: key}` 与 `Definition.PermissionActions` 的映射一致。补齐菜单、动作权限和 `operations.go`。
 
 将处理函数挂到命名路由。异步动作还须由路由所属插件在 `Definition.ExcelTasks` 中以完整路由名登记，否则提交时会在创建任务前失败。
 

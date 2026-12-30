@@ -8,11 +8,13 @@ import (
 )
 
 func registerResources(entry *plugin.Entry) {
-    if entry.Manifest.Requires == nil {
-        entry.Manifest.Requires = make(map[string]string)
-    }
-    if _,declared := entry.Manifest.Requires["admin"]; !declared {
-        entry.Manifest.Requires["admin"] = "^1.0.0"
+    _, required := entry.Manifest.Requires["admin"]
+    _, declared := entry.Manifest.Dependencies.Plugins["admin"]
+    if !required && !declared {
+        if entry.Manifest.Dependencies.Plugins == nil {
+            entry.Manifest.Dependencies.Plugins = make(map[string]string)
+        }
+        entry.Manifest.Dependencies.Plugins["admin"] = "^1.0.0"
     }
     entry.Plugin.Routes = routes.Admin
     entry.Plugin.Migrations = migrations.All

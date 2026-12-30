@@ -26,10 +26,10 @@ import (
 
     const password="test-manager-password"
     admintest.Create(c,"manager",password).AssertSuccessful()
-    if _, err := db.Table("admin").WhereEq("username", "manager").Update(c.Context(), db.Values{"is_super_admin": true}); err != nil { t.Fatal(err) }
     client:=c.WithToken(admintest.Login(t,c,"manager",password))
     client.GetJSON(path).AssertForbidden()
 
+    if _, err := db.Table("admin").WhereEq("username", "manager").Update(c.Context(), db.Values{"is_super_admin": true}); err != nil { t.Fatal(err) }
     client=c.WithToken(admintest.Login(t,c,"manager",password))
     client.PostJSON(path,map[string]any{"[[$edit.Name]]":[]string{"invalid"}}).AssertUnprocessable()
 

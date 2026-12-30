@@ -19,22 +19,20 @@ import (
 	"github.com/Masterminds/semver/v3"
 )
 
-// ContractVersion is checked against Manifest.Core independently of Go module tags.
+// ContractVersion identifies the plugin contract in snapshots and API documents.
 const ContractVersion = "0.1.0"
 
 // Version is retained for plugins built against the original API.
 const Version = ContractVersion
 
-var (
-	pluginID    = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
-	coreVersion = semver.MustParse(ContractVersion)
-)
+var pluginID = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 
 type Manifest struct {
-	ID          string            `json:"id"`
-	Title       string            `json:"title,omitempty"`
-	Description string            `json:"description,omitempty"`
-	Version     string            `json:"version"`
+	ID          string `json:"id"`
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	Version     string `json:"version"`
+	// Deprecated: the host selects the Core module. This value is retained for older clients.
 	Core        string            `json:"core,omitempty"`
 	Requires    map[string]string `json:"requires,omitempty"`
 	Settings    []Setting         `json:"settings,omitempty"`
@@ -45,6 +43,7 @@ type Manifest struct {
 	PermissionTitles map[string]string `json:"permission_titles,omitempty"`
 	// PermissionMenus places standalone actions under named pages in this plugin or a direct dependency.
 	PermissionMenus map[string]string `json:"permission_menus,omitempty"`
+	Dependencies    Dependencies      `json:"dependencies,omitzero"`
 }
 
 // DecodeManifest reads one manifest. NewCatalog validates it with its dependencies.
@@ -70,11 +69,6 @@ func (m Manifest) validate() (*semver.Version, error) {
 	if err != nil {
 		return nil, fmt.Errorf("plugin %s version %q: %w", m.ID, m.Version, err)
 	}
-	if m.Core != "" {
-		if err := satisfies(m.Core, coreVersion); err != nil {
-			return nil, fmt.Errorf("plugin %s requires core: %w", m.ID, err)
-		}
-	}
 	for key, title := range m.PermissionTitles {
 		if !slices.Contains(m.Permissions, key) || strings.TrimSpace(title) == "" {
 			return nil, fmt.Errorf("invalid permission title for %q", key)
@@ -85,6 +79,8 @@ func (m Manifest) validate() (*semver.Version, error) {
 
 func (m Manifest) clone() Manifest {
 	m.Requires = maps.Clone(m.Requires)
+	m.Dependencies.Plugins = maps.Clone(m.Dependencies.Plugins)
+	m.Dependencies.Backend = maps.Clone(m.Dependencies.Backend)
 	m.Menus = cloneMenus(m.Menus)
 	m.Settings = slices.Clone(m.Settings)
 	m.Permissions = slices.Clone(m.Permissions)

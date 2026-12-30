@@ -5,7 +5,6 @@ import (
 	"embed"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
@@ -33,14 +32,7 @@ func registerTranslations(reg *laravel.Registrar, catalog *plugin.Catalog) error
 		if id == "core" {
 			return fmt.Errorf("catchadmin: locale namespace core is reserved")
 		}
-		dir := "lang"
-		if _, err := fs.Stat(files, dir); errors.Is(err, fs.ErrNotExist) {
-			// Earlier plugin scaffolds embedded locales/*.json.
-			dir = "locales"
-		} else if err != nil {
-			return fmt.Errorf("%s translations: %w", id, err)
-		}
-		root, err := fs.Sub(files, dir)
+		root, err := fs.Sub(files, "lang")
 		if err != nil {
 			return fmt.Errorf("%s translations: %w", id, err)
 		}

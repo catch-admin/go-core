@@ -5,6 +5,7 @@ import (
 	"context"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"go.laravel.com/config"
@@ -23,8 +24,9 @@ type Query struct {
 
 type pluginInfo struct {
 	plugin.Manifest
-	Entry  string      `json:"entry,omitempty"`
-	Routes []routeInfo `json:"routes"`
+	FrontendDependencies map[string]string `json:"frontend_dependencies,omitempty"`
+	Entry                string            `json:"entry,omitempty"`
+	Routes               []routeInfo       `json:"routes"`
 }
 
 type operationInfo struct {
@@ -98,6 +100,14 @@ func (q *Query) inspectRoutes(root string, r *report.Report, src *Source) {
 	for _, item := range q.Build(r) {
 		entry := item.Entry
 		info := pluginInfo{Manifest: entry.Manifest, Entry: EntryFile(root, entry.Manifest.ID)}
+		if dir, err := os.OpenRoot(filepath.Join(root, "plugins", entry.Manifest.ID)); err == nil {
+			frontend, _, err := project.PluginFrontend(dir.FS())
+			dir.Close()
+			if err != nil {
+				r.Warn("invalid_frontend", "plugins/"+entry.Manifest.ID+"/web/package.json", err.Error())
+			}
+			info.FrontendDependencies = frontend
+		}
 		for _, route := range item.Routes {
 			key := contract.PermissionFor(q.Catalog, entry, route)
 			detail := routeInfo{

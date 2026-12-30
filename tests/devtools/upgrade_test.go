@@ -114,3 +114,28 @@ func TestSnapshotPreservesOpenValues(t *testing.T) {
 	c.Command("catch:snapshot --output=release.json").AssertSuccessful()
 	c.Command("catch:check:upgrade --from=release.json --json").AssertSuccessful().AssertOutputContains(`"issues":[]`)
 }
+
+func TestUpgradeManifestDependencies(t *testing.T) {
+	root := t.TempDir()
+	base := plugin.Entry{Manifest: plugin.Manifest{ID: "base", Version: "1.0.0"}}
+	app := plugin.Entry{Manifest: plugin.Manifest{ID: "app", Version: "1.0.0", Title: "Reader", Core: "^0.1.0", Requires: map[string]string{"base": "^1.0.0"}}}
+	newClient(t, root, base, app).Command("catch:snapshot --output=old.json").AssertSuccessful()
+	app.Manifest.Core = ">=9"
+	app.Manifest.Requires = nil
+	app.Manifest.Dependencies = plugin.Dependencies{Plugins: map[string]string{"base": "^1.0.0"}, Backend: map[string]string{"example.org/mod": "v1.0.0"}}
+	dir := filepath.Join(root, "plugins/app/web")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"dependencies":{"vue":"3","local":"file:../local","remote":"https://example.org/x.tgz"},"devDependencies":{"private":"4"}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, root, base, app)
+	c.Command("catch:inspect --plugin=app --json").AssertSuccessful().AssertOutputContains(`"title":"Reader"`).AssertOutputContains(`"requires":{"base":"^1.0.0"}`).AssertOutputContains(`"backend":{"example.org/mod":"v1.0.0"}`).AssertOutputContains(`"frontend_dependencies":{"vue":"3"}`).AssertOutputMissing("private")
+	c.Command("catch:snapshot --json").AssertSuccessful().AssertOutputContains(`"format":1`).AssertOutputContains(`"requires":{"base":"^1.0.0"}`).AssertOutputMissing("example.org/mod")
+	const compare = "catch:check:upgrade --from=old.json --json"
+	c.Command(compare).AssertSuccessful().AssertOutputMissing("core_incompatible").AssertOutputMissing("dependency_changed")
+	base.Manifest.Version = "2.0.0"
+	app.Manifest.Dependencies.Plugins["base"] = "^2.0.0"
+	newClient(t, root, base, app).Command(compare).AssertFailed().AssertOutputContains("dependency_incompatible")
+}
