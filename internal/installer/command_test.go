@@ -68,6 +68,7 @@ func TestInstallActivatesInDependencyOrderAndPreservesDisabledPlugins(t *testing
 		t.Fatal(err)
 	}
 	client.AssertDatabaseCount("catchadmin_plugins", 2)
+	client.AssertDatabaseHas(lifecycle.InstallationTable, db.Values{"step": "completed"})
 	if err := cmd.state.Disable(ctx, "reports"); err != nil {
 		t.Fatal(err)
 	}
@@ -162,13 +163,22 @@ func TestRejectUnrelatedDatabase(t *testing.T) {
 	}
 }
 
+// Installer probes must open a separate connection. A SQLite :memory: URL
+// would create an empty, unrelated database on every probe.
+func installerURL(ctx context.Context) string {
+	if db.From(ctx).Dialect() == db.SQLite {
+		return "sqlite:" + sqliteFile
+	}
+	return config.From(ctx).Database.URL
+}
+
 func TestConfigureNewApplication(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".env.example"), []byte("APP_KEY=\nDATABASE_URL=old\n# keep\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ctx := installerClient(t).Context()
-	raw := config.From(ctx).Database.URL
+	raw := installerURL(ctx)
 	cmd := &Command{env: config.NewEnv(map[string]string{"DATABASE_URL": raw}), externalDB: true}
 	c := console.New(strings.NewReader("演示应用\nhttp://localhost:9030\n/ops\n"), io.Discard, io.Discard)
 	values, err := cmd.configure(ctx, c, dir)
@@ -207,7 +217,18 @@ func TestDatabaseDefaultsToPostgreSQL(t *testing.T) {
 
 func TestInteractiveInstallCreatesMissingDatabaseWithoutPrompt(t *testing.T) {
 	ctx := installerClient(t).Context()
-	raw := config.From(ctx).Database.URL
+	raw := installerURL(ctx)
+	if db.From(ctx).Dialect() == db.SQLite {
+		dir := t.TempDir()
+		cfg := db.Config{URL: raw, BasePath: dir}
+		if err := verifyDatabase(ctx, console.New(strings.NewReader(""), io.Discard, io.Discard), cfg); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, sqliteFile)); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal("invalid test database URL")
@@ -262,7 +283,7 @@ func TestDatabasePasswordEncoding(t *testing.T) {
 
 func TestConfigureRetry(t *testing.T) {
 	ctx := installerClient(t).Context()
-	u, err := url.Parse(config.From(ctx).Database.URL)
+	u, err := url.Parse(installerURL(ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,8 +291,11 @@ func TestConfigureRetry(t *testing.T) {
 	if u.Scheme == "mysql" || u.Scheme == "mariadb" {
 		driver = "MySQL"
 	}
-	password, _ := u.User.Password()
-	answers := strings.Join([]string{driver, u.Hostname(), u.Port(), strings.TrimPrefix(u.Path, "/"), u.User.Username(), password, ""}, "\n")
+	answers := "SQLite\n\n"
+	if u.Scheme != "sqlite" {
+		password, _ := u.User.Password()
+		answers = strings.Join([]string{driver, u.Hostname(), u.Port(), strings.TrimPrefix(u.Path, "/"), u.User.Username(), password, ""}, "\n")
+	}
 	const bad = "mysql://secretuser:secretpass@127.0.0.1:1/app?timeout=1s"
 	for _, tc := range []struct {
 		name, input string
@@ -407,7 +431,7 @@ func TestFrontendEnv(t *testing.T) {
 
 func TestFrontendConflictsDoNotWriteConfiguration(t *testing.T) {
 	ctx := installerClient(t).Context()
-	cmd := &Command{env: config.NewEnv(map[string]string{"DATABASE_URL": config.From(ctx).Database.URL}), externalDB: true}
+	cmd := &Command{env: config.NewEnv(map[string]string{"DATABASE_URL": installerURL(ctx)}), externalDB: true}
 	for _, tc := range []struct{ file, key, value string }{
 		{".env", "VITE_ADMIN_ROUTE_PREFIX", "/admin"},
 		{".env.local", "VITE_ADMIN_PROXY_TARGET", "http://127.0.0.1:8000"},

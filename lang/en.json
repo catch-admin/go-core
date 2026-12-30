@@ -10,6 +10,8 @@
   "core.install.config_ready": "Application configuration saved",
   "core.install.create_failed": "Could not create database",
   "core.install.created_database": "Created database :target",
+  "core.install.sqlite_path": "SQLite file relative to the project directory",
+  "core.install.sqlite_file": "Cannot open the SQLite database. Check the file, directory permissions and unfinished writes.",
   "core.install.database_host": "Database host",
   "core.install.database_name": "Database name",
   "core.install.database_password": "Database password",

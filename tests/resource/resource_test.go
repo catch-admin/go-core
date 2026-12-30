@@ -21,7 +21,11 @@ import (
 
 func resourceContext(t *testing.T) context.Context {
 	t.Helper()
-	c := testapp.New(t, laravel.Options{Migrations: []db.Migration{{
+	return testapp.New(t, resourceOptions()).Context()
+}
+
+func resourceOptions() laravel.Options {
+	return laravel.Options{Migrations: []db.Migration{{
 		Name: "create_resource_notices",
 		Run: func(ctx context.Context) error {
 			if err := schema.Create(ctx, "resource_notices", func(b *schema.Blueprint) {
@@ -48,14 +52,11 @@ func resourceContext(t *testing.T) context.Context {
 				b.BigInteger("parent_id")
 			})
 		},
-	}}})
-	return c.Context()
+	}}}
 }
 
-func notices(t *testing.T) (resource.Table, context.Context) {
-	t.Helper()
-	ctx := resourceContext(t)
-	table := resource.Table{
+func noticeTable() resource.Table {
+	return resource.Table{
 		TableName: "resource_notices",
 		Fields: map[string]resource.Field{
 			"id":     {Read: true, Sort: true, Filter: resource.OneOf},
@@ -71,6 +72,12 @@ func notices(t *testing.T) (resource.Table, context.Context) {
 		},
 		AllowField: func(_ context.Context, _ resource.Operation, name string) bool { return name != "secret" },
 	}
+}
+
+func notices(t *testing.T) (resource.Table, context.Context) {
+	t.Helper()
+	ctx := resourceContext(t)
+	table := noticeTable()
 	if err := db.Table(table.TableName).Insert(ctx,
 		db.Values{"id": 11, "headline": "100% guide", "status": "published", "owner": 1},
 		db.Values{"id": 12, "headline": "100% guide", "status": "published", "owner": 2},

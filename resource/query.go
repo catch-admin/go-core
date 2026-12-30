@@ -112,6 +112,7 @@ type listBuilder[B any] interface {
 	WhereEq(string, any) B
 	WhereNull(string) B
 	WhereIn(string, any) B
+	WhereContains(string, string) B
 	WhereLike(string, string, bool) B
 	OrderBy(string) B
 	OrderByDesc(string) B
@@ -145,7 +146,8 @@ func applyListQuery[B listBuilder[B]](q B, input Query, key string, field func(s
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
-// LikePattern builds a LIKE pattern for literal text using Contains, Prefix or Suffix.
+// LikePattern builds a backslash-escaped LIKE pattern for Contains, Prefix or Suffix.
+// Prefer WhereContains for literal substrings across database drivers.
 func (m Match) LikePattern(value string) string {
 	pattern := likeEscaper.Replace(value)
 	if m == Contains || m == Suffix {
@@ -177,6 +179,9 @@ func filter[B listBuilder[B]](q B, name string, field ListField, v any) (B, erro
 		value, ok := v.(string)
 		if !ok {
 			return q, textRequired(name)
+		}
+		if field.Filter == Contains {
+			return q.WhereContains(col, value), nil
 		}
 		return q.WhereLike(col, field.Filter.LikePattern(value), false), nil
 	}

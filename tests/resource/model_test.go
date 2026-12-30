@@ -68,6 +68,27 @@ func TestPaginateAppliesModelScopeAndDeclaredQueryFields(t *testing.T) {
 	}
 }
 
+func TestPaginateContainsMatchesLiteralText(t *testing.T) {
+	ctx := resourceContext(t)
+	if err := db.Table("resource_notices").Insert(ctx,
+		db.Values{"id": 1, "headline": `Ops_100%\Draft`},
+		db.Values{"id": 2, "headline": `OpsX1000Draft`},
+	); err != nil {
+		t.Fatal(err)
+	}
+	for _, keyword := range []string{"ops_", "100%", `\Draft`} {
+		page, err := resource.Paginate(ctx, model.Query[listNotice](), resource.Query{
+			Filters: map[string]any{"search": keyword},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.Total() != 1 || len(page.Items()) != 1 || page.Items()[0].ID != 1 {
+			t.Fatalf("search %q: got %+v, want only ID 1", keyword, page.Items())
+		}
+	}
+}
+
 type LinkKey struct {
 	ID int64 `json:"link" db:"link_id"`
 }

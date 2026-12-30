@@ -246,7 +246,7 @@ laravel catch:inspect --api=access --json
 - `data.api.import_path` 为 Go 导入路径。`core` 为当前程序的 Core 契约版本。`module_version` 只在 Go 能提供模块版本时出现。使用本地目录替换模块时，该字段可能省略。
 - `catch:snapshot` 的顶层 `core` 和生成的 OpenAPI `info.version` 取自 `plugin.ContractVersion`。查询实际安装的模块版本可运行 `go list -m go.catchadmin.com/catchadmin`。
 - `symbols[]` 给出名称、种类、签名、注释和声明位置。`examples` 从该版本 `docs/` 的 Go 片段提取，最多 3 条。声明和示例路径相对 Core 模块目录。
-- `usage_count` 和 `usages` 来自项目常用 Go 目录和已注册插件，路径相对项目根目录，最多显示每个符号的前 5 处引用。`--plugin` 仅筛选使用位置。静态匹配支持包别名以及 `resource.Contains.LikePattern` 等直接引用，局部变量上的方法调用可能遗漏。
+- `usage_count` 和 `usages` 来自项目常用 Go 目录和已注册插件，路径相对项目根目录，最多显示每个符号的前 5 处引用。`--plugin` 仅筛选使用位置。静态匹配支持包别名以及 `resource.Prefix.LikePattern` 等直接引用，局部变量上的方法调用可能遗漏。
 
 ### 验证插件改动
 

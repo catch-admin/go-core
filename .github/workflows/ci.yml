@@ -94,3 +94,10 @@ jobs:
     env:
       DATABASE_URL: mysql://root:ci@127.0.0.1:3306/catchadmin
     steps: *tests
+
+  sqlite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: 'sqlite::memory:'
+    steps: *tests

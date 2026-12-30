@@ -24,15 +24,36 @@ go run . catch:plugin:disable announcement
 
 多个应用实例共享数据库时，一个实例提交的启停变更对其他实例可见。事务内派发的普通事件在提交后按当时的状态决定是否执行。[跨连接状态测试](../tests/lifecycle/manager_test.go) · [提交后监听测试](../tests/feature/catchadmin_test.go)
 
+## 网页初始化
+
+使用内置 Admin 插件的全新项目在根目录运行 `go run .`，打开 `http://127.0.0.1:8000/`。首页会跳转到 `/install`。也可以指定监听地址，例如 `go run . serve --host=127.0.0.1 --port=8080`。原有 `main.go` 和 `ServiceProvider` 注册方式保持不变。
+
+默认只接受本机直接访问，无需输入密钥。远程安装需在应用配置中填写部署时指定的密钥。页面支持中英文和深浅色主题，默认跟随系统。静态资源由 Core 嵌入。侧边预览实时显示配置，密码仅显示设置状态。图表和表名为示例。
+
+1. **应用配置**　设置应用名称、后端地址和 API 前缀。未设置 `APP_ENV` 的本机安装生成本地开发配置。含 Vue 后台的本地源码项目默认安装 npm 和 pnpm 依赖。在支持的 Unix 本机 `go run .` 环境中，安装成功后自动运行 `npm run dev` 启动后端、队列和 Vue。这会执行项目脚本，仅用于信任的源码。生产环境不安装前端依赖。
+2. **数据库配置**　选择 SQLite 时使用项目内的 `storage/database/catchadmin.sqlite`，确认安装后才创建文件。选择 MySQL 或 PostgreSQL 时填写专用空库连接。测试连接不会写库。库不存在时，勾选允许创建，安装时使用有建库权限的账号。
+3. **创建管理员**　设置首个超级管理员，「确认初始化此数据库」默认开启，关闭后不能开始安装。点击「开始安装」前请核对目标库。管理员凭证通过子进程标准输入交给 Admin 的安装监听器，沿用原有账号校验和授权逻辑。
+4. **安装完成**　安装页通过 SSE 实时显示命令、依赖安装进度、每项数据库迁移、启用的插件和管理员创建结果。只显示可识别的进度行，保留最近 16 KiB，刷新后可继续查看。远程访问需重新输入密钥。服务重启后，安装页检查后端和本项目配置的 Vue 后台，并停留在完成页。宿主的 Vite 开发服务默认自动打开登录页。若未打开，点击「登录管理后台」。等待约 30 秒后若后端已就绪、Vue 仍未启动，页面保留登录链接。
+
+网页安装使用临时目录 `.catchadmin-install/` 保存待生效的私有配置。该目录含数据库凭证，不要提交或对外提供下载。迁移和插件初始化成功后才将配置发布为根目录 `.env`，写入 `storage/installed.lock`。文件系统需要支持同目录树的硬链接。Unix 服务在成功响应发出后替换当前进程并加载正式配置。宿主默认的 `storage/framework/air` 目录由 Air 优先重载。若浏览器断开或 Air 未重载，服务在安装成功约 10 秒后自行切换。Windows 或进程替换失败时，按提示重新启动服务。仅初始化后端时，Vue 后台仍需单独部署或启动。
+
+**安装范围**　普通 CLI 命令和测试环境不启用网页安装。存在 `.env`、安装锁、外部数据库配置、应用密钥或预设管理员密码时，安装向导不会接管服务。数据库故障也不会触发重新安装。可通过进程环境变量 `CATCHADMIN_WEB_INSTALL=false` 禁用此功能。框架的 `/up` 在安装期间仍可返回成功，不代表业务已经初始化。
+
+**远程部署**　推荐通过 SSH 端口转发访问本机安装页，生产部署请显式设置 `APP_ENV=production`、`APP_DEBUG=false` 和正式 `APP_URL`。如需直接开放远程安装，必须配置生产环境、HTTPS 应用地址和至少 32 字节的随机 `CATCHADMIN_INSTALL_TOKEN`，并确保框架能够识别真实 HTTPS 请求。反向代理需保留原始 Host 并正确配置信任边界。安装后移除该进程变量，持久化 `.env` 和安装锁。多副本部署只启动一个安装实例。
+
+**失败恢复**　先核对原数据库和已完成的迁移。网页重试需使用原连接信息，保留已生成的应用密钥。若服务被强制中止，确认没有其他安装进程后再处理遗留的 `.catchadmin-install/running` 锁。已有 `.env` 或旧项目请用 `catch:install` 继续，已有超级管理员会保留。不要通过删除配置来重置管理员。
+
 ## 后台初始化
 
 在项目根目录运行 `laravel catch:install`。只需后端时追加 `--skip-frontend`。[安装器](../internal/installer/command.go)生成配置后重新加载应用，调用框架原生迁移，以 `catchadmin_installation` 中的 `plugins` 步骤判断是否完成初始化。首次安装按依赖顺序在事务内启用全部注册插件，已启用的插件跳过初始化。重跑时仅补齐缺失的常驻插件及其传递依赖，保留其他插件的停用状态。
 
 安装向导默认使用系统语言，中文系统显示简体中文，其他情况显示英文。创建器通过安装子进程的 `APP_LOCALE` 传递本次语言。单独运行安装命令时，也可在终端临时指定语言，例如 `APP_LOCALE=en go run . catch:install`。安装语言不会覆盖项目 `.env` 中的语言配置。
 
-交互安装先选择数据库类型，默认 PostgreSQL，也可选择 MySQL。若 `.env` 已有连接，回车即可沿用，也可重新选择驱动并填写连接信息。数据库检查通过后再设置应用信息。连接失败时，向导会说明原因，并允许只重填数据库。检查通过后才写入 `.env`，保留已有的 `APP_KEY`、注释和自定义配置。交互安装时，向导会自动创建缺失的数据库，连接账号需有建库权限。生产环境仍需单独确认迁移。
+交互安装先选择数据库类型，默认 PostgreSQL，也可选择 MySQL 或 SQLite。若 `.env` 已有连接，回车即可沿用，也可重新选择驱动并填写连接信息。数据库检查通过后再设置应用信息。连接失败时，向导会说明原因，并允许只重填数据库。检查通过后才写入 `.env`，保留已有的 `APP_KEY`、注释和自定义配置。交互安装时，向导会自动创建缺失的数据库，连接账号需有建库权限。生产环境仍需单独确认迁移。
 
 安装时，终端在同一行滚动显示当前迁移名，完成后显示本次执行的迁移数量。输出重定向到日志时只保留汇总，迁移失败会保留错误详情。单独运行 `laravel migrate` 仍会逐条输出。
+
+SQLite 需要在宿主的 `laravel.Options.Drivers` 注册 `go.laravel.com/db/sqlite` 提供的 `sqlite.Driver`。交互安装输入项目内相对路径，默认值为 `storage/database/catchadmin.sqlite`。自定义目录请预先创建。外部环境变量也可以指向已存在的私有目录，例如 `DATABASE_URL=sqlite:///srv/app-data/admin.sqlite`。不要同时配置读写分离。安装时拒绝内存库、URI 参数和无关数据库。若库仍有日志文件，请先正常停止写入并确认数据库已完整关闭。
 
 首次迁移会在应用表之前创建 `catchadmin_installation`，插件初始化记录与启用操作在同一事务提交。已完成的迁移会保留，中断后重新运行 `catch:install` 即可继续。已有迁移记录的库必须同时具备 `catchadmin_installation` 表和对应的安装迁移记录。仅有 Laravel 应用迁移或插件状态迁移时，安装器会停止。MySQL 若在单条迁移内部中断并留下未登记的表结构，需先核对该迁移，安装器不会自动删表或补记迁移。
 
@@ -42,6 +63,6 @@ Docker 等环境通过进程传入的 `DATABASE_URL` 优先使用，安装器不
 
 本地交互安装成功后，`catch:install` 在项目根目录自动运行 `laravel dev`，未安装 Laravel CLI 时运行 `npm run dev`。首次安装和重新安装的行为相同。按 Ctrl+C 停止服务。仅需安装时执行 `laravel catch:install --no-dev`。使用 `--skip-frontend`、非交互安装或非本地环境时跳过自动启动。设置 `CATCHADMIN_NO_DEV=1`、`CATCHADMIN_CREATOR=1` 或非空 `CI` 时也会[跳过自动启动](../internal/installer/dev.go)。
 
-每次安装都在启用阶段结束后分发 `plugin.Installing`。插件通过 `plugin.ListenAtDispatch` 注册可重复执行的初始化逻辑。Admin 在此时引导设置首个超级管理员，创建账号和授权共用一个事务。交互安装时按回车使用默认账号 `admin`，也可以自定义账号。密码输入时可见，校验通过后直接创建账号。非交互安装使用账号 `admin` 和进程环境变量 `CATCHADMIN_ADMIN_PASSWORD` 提供的密码。已有管理员但没有超级管理员时，安装会停止并报告缺少超级管理员。菜单在插件启用时同步，超级管理员引导只负责账号和身份。
+每次安装都在启用阶段结束后分发 `plugin.Installing`。所有安装监听器成功返回后，才记录 `catchadmin_installation` 的 `completed` 步骤。插件通过 `plugin.ListenAtDispatch` 注册可重复执行的初始化逻辑。Admin 在此时引导设置首个超级管理员，创建账号和授权共用一个事务。交互安装时按回车使用默认账号 `admin`，也可以自定义账号。密码输入时可见，校验通过后直接创建账号。非交互安装使用账号 `admin` 和进程环境变量 `CATCHADMIN_ADMIN_PASSWORD` 提供的密码。已有管理员但没有超级管理员时，安装会停止并报告缺少超级管理员。菜单在插件启用时同步，超级管理员引导只负责账号和身份。
 
 `admin` 和 `system` 启用后受永久保护。手动执行 `permission:sync:menus` 会补齐所有已注册插件的缺失权限节点。后续启用业务插件时，只补齐当前插件声明的菜单和权限。首次安装按依赖顺序启用插件，因此跨插件按钮可以挂到已启用依赖的页面。[插件声明](https://github.com/catch-admin/go/blob/main/plugins/admin/plugin.go) · [安装引导](https://github.com/catch-admin/go/blob/main/plugins/admin/commands/install.go) · [菜单同步](https://github.com/catch-admin/go/blob/main/plugins/admin/commands/sync_menus.go)

@@ -19,7 +19,7 @@ func TestInspectInstalledCoreAPI(t *testing.T) {
 		"go.mod": fmt.Sprintf("module app\n\ngo 1.27\nrequire %s v0.0.0\nreplace %s => %q\n", module, module, filepath.ToSlash(dir)),
 		"plugins/news/handlers/news.go": `package handlers
 import res "go.catchadmin.com/catchadmin/resource"
-func get(){ res.Paginate(ctx, q, filters); res.Contains.LikePattern("test") }`,
+func get(){ res.Paginate(ctx, q, filters); res.Prefix.LikePattern("test") }`,
 		"handlers/other.go": `package handlers
 import "go.catchadmin.com/catchadmin/resource"
 func other(){ resource.Paginate(ctx, q, filters) }`,

@@ -15,6 +15,7 @@ import (
 	"go.catchadmin.com/catchadmin/plugin"
 	"go.laravel.com/config"
 	"go.laravel.com/console"
+	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/lang"
 )
@@ -48,6 +49,11 @@ func (cmd *Command) Flags(flags *flag.FlagSet) {
 func (cmd *Command) Run(ctx context.Context, c *console.Console) error {
 	locale := installLocale(cmd.locale)
 	ctx = lang.WithLocale(ctx, locale)
+	// Only the web installer child receives the two Admin answers on stdin.
+	// Never put the administrator password in argv, the environment or a file.
+	if os.Getenv(webWorker) == "1" && cmd.skipFrontend && cmd.noDev && c.Input == nil {
+		return cmd.installPlugins(ctx, console.New(io.LimitReader(os.Stdin, 2048), io.Discard, c.Stderr()))
+	}
 	root := config.Root()
 	if !cmd.skipFrontend {
 		if err := checkFrontend(ctx, root); err != nil {
@@ -117,8 +123,13 @@ func (cmd *Command) initialize(ctx context.Context, c *console.Console, root str
 	if err := cmd.installPlugins(ctx, c); err != nil {
 		return err
 	}
+	if db.From(ctx).Dialect() == db.SQLite {
+		if err := markInstalled(root); err != nil {
+			return err
+		}
+	}
 	if !cmd.skipFrontend {
-		return installFrontend(ctx, c, root, port)
+		return installFrontend(ctx, c, root, port, nil)
 	}
 	return nil
 }
@@ -150,5 +161,9 @@ func (cmd *Command) installPlugins(ctx context.Context, c *console.Console) erro
 	}); err != nil {
 		return err
 	}
-	return event.Dispatch(ctx, plugin.Installing{Console: c})
+	if err := event.Dispatch(ctx, plugin.Installing{Console: c}); err != nil {
+		return err
+	}
+	_, err := db.Table(lifecycle.InstallationTable).InsertOrIgnore(ctx, db.Values{"step": "completed"})
+	return err
 }

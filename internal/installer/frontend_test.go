@@ -56,7 +56,7 @@ fi
 			}
 			const pnpm = "pnpm install --frozen-lockfile"
 			var log strings.Builder
-			err := installFrontend(ctx, console.New(nil, &log, &log), root, "8008")
+			err := installFrontend(ctx, console.New(nil, &log, &log), root, "8008", nil)
 			if got, readErr := os.ReadFile(filepath.Join(root, "called")); readErr != nil || string(got) != npm+"\n" {
 				t.Fatalf("npm command %q: %v", got, readErr)
 			}
@@ -83,5 +83,28 @@ fi
 				t.Fatalf("unexpected error output %q: %v", log.String(), err)
 			}
 		})
+	}
+}
+
+func TestWebPackageOutput(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("package manager fixture requires /bin/sh")
+	}
+	dir := t.TempDir()
+	script := `#!/bin/sh
+echo 'up to date, audited 1 package in 196ms'
+echo 'Progress: resolved 7, reused 3, downloaded 4, added 7, done' >&2
+echo 'https://user:secret@example.test' >&2
+`
+	if err := os.WriteFile(filepath.Join(dir, "npm"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	s := &webInstaller{}
+	if _, err := runPackageManager(t.Context(), s.logLine, dir, "npm", "ci"); err != nil {
+		t.Fatal(err)
+	}
+	if s.status.Commands != "$ npm ci\nup to date, audited 1 package in 196ms\nProgress: resolved 7, reused 3, downloaded 4, added 7, done\n" {
+		t.Fatal("missing or unfiltered package manager output")
 	}
 }

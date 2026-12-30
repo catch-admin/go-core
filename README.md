@@ -72,9 +72,13 @@ Packages: []laravel.Package{
 
 `ServiceProvider` 接收插件清单，注册路由、命令和调度任务等。完整示例见[应用入口](https://github.com/catch-admin/go/blob/main/bootstrap/app.go)和[注册实现](register.go)。
 
-## 管理插件
+## 首次安装
+
+使用内置 Admin 插件的全新项目可直接运行 `go run .`，打开 [本机安装页](http://127.0.0.1:8000/install)，从应用配置开始。向导可检查 SQLite 文件或测试 MySQL、PostgreSQL 连接、生成配置、初始化插件并创建超级管理员。安装页随 Core 提供，打开页面无需 Node.js。已有配置的项目继续走常规启动流程。详见[网页初始化](docs/03-lifecycle.md#网页初始化)。
 
 在项目根目录执行 `laravel catch:install`，按提示生成配置并执行迁移。首次安装按依赖顺序启用所有已注册插件。重跑时仅补齐常驻插件及其依赖。本地交互安装默认启动开发服务。只安装不启动时追加 `--no-dev`，只初始化后端时追加 `--skip-frontend`。详见[后台初始化](docs/03-lifecycle.md#后台初始化)。
+
+## 管理插件
 
 在开发或测试环境中，用 `laravel catch:plugin:install owner/repo@v1.0.0 --dry-run` 预览[公开 GitHub 插件](docs/11-dev-commands.md#从-github-安装插件)。去掉 `--dry-run` 后会直接执行第三方代码，补齐 Go 依赖，注册、迁移并启用插件及其已安装的依赖。请先确认来源和数据库。
 
@@ -118,7 +122,7 @@ GOWORK=off go build -mod=readonly ./...
 GOWORK=off go test ./tests/plugin ./tests/excel
 ```
 
-完整集成测试需要 PostgreSQL 或 MySQL，测试账号需要建库权限。参见[测试指南](docs/07-testing.md)。
+集成测试支持 `DATABASE_URL=sqlite::memory:`。使用 PostgreSQL 或 MySQL 时，测试账号需要建库权限。参见[测试指南](docs/07-testing.md)。
 
 [文档索引](docs/README.md) · [HTTP 与授权](docs/04-http-access.md) · [模型列表](docs/05-model-lists.md) · [站内通知](docs/10-notifications.md) · [提交问题](https://github.com/catch-admin/go-core/issues)
 

@@ -49,7 +49,7 @@ description: 为 CatchAdmin 插件变更选择回归用例、运行跨模块验�
 
 优先复用 `plugins/internal/plugintest` 中的应用和账号夹具。`plugintest.New` 默认加载 Admin 和 System，可传入额外的插件入口。需要自定义插件组合时，用 `testapp.New` 配合 `catchadmin.ServiceProvider(...)` 声明插件及其依赖。使用隔离测试库和临时磁盘，核对数据库连接与建库权限。通过测试夹具创建业务数据。
 
-查询、迁移和事务改动分别用 MySQL、PostgreSQL 的独立 `DATABASE_URL` 验证，测试账号需有建库权限。涉及 Redis 的用例设置独立的 `LARAVEL_TEST_REDIS_URL`。按需用 `go test -race` 验证并发写入和锁。
+查询、迁移和事务改动分别用 SQLite、MySQL、PostgreSQL 验证。SQLite 普通测试使用 `DATABASE_URL=sqlite::memory:`，需要多个连接或子进程共享数据的 Core 测试使用 `testapp.SharedDatabase`。MySQL 和 PostgreSQL 使用独立测试库，账号需有建库权限。涉及 Redis 的用例设置独立的 `LARAVEL_TEST_REDIS_URL`。按需用 `go test -race` 验证并发写入和锁。
 
 ```go
 const path = "/admin/announcement/items"

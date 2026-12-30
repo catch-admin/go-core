@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -14,12 +15,25 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 )
 
-func Drivers() []db.Driver { return []db.Driver{postgres.Driver, mysql.Driver} }
+func Drivers() []db.Driver { return []db.Driver{postgres.Driver, mysql.Driver, sqlite.Driver} }
 
 func New(t testing.TB, options laravel.Options, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+	return newClient(t, options, false, with...)
+}
+
+// SharedDatabase prepares a migrated database that other connections and
+// child processes can open. Use a per-test file instead of SQLite :memory:.
+func SharedDatabase(t testing.TB, options laravel.Options) *laraveltest.Client {
+	t.Helper()
+	return newClient(t, options, true)
+}
+
+func newClient(t testing.TB, options laravel.Options, shared bool, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 	root := config.Root()
 	host := filepath.Dir(root)
@@ -38,12 +52,20 @@ func New(t testing.TB, options laravel.Options, with ...laraveltest.Option) *lar
 		}
 	}
 	options.Drivers = append(options.Drivers, Drivers()...)
+	database := env.String("DATABASE_URL", "postgres://postgres@127.0.0.1/laravel")
+	file := shared && strings.HasPrefix(database, "sqlite:")
+	if file {
+		database = "sqlite:" + filepath.Join(t.TempDir(), "test.sqlite")
+	}
 	defaults := []laraveltest.Option{laraveltest.Env(map[string]string{
-		"DATABASE_URL": env.String("DATABASE_URL", "postgres://postgres@127.0.0.1/laravel"),
+		"DATABASE_URL": database,
 		"APP_ENV":      "testing", "APP_LOCALE": "zh-CN", "APP_FALLBACK_LOCALE": "zh-CN",
 		"CACHE_STORE": "memory", "SESSION_DRIVER": "memory",
 		"QUEUE_CONNECTION": "sync", "OTEL_SDK_DISABLED": "true",
-	}), laraveltest.RefreshDatabase}
+	})}
+	if !file {
+		defaults = append(defaults, laraveltest.RefreshDatabase)
+	}
 	// webtest calls ServeHTTP directly, so supply the same server context as net/http.
 	var server http.Server
 	build := options.Services
@@ -55,6 +77,9 @@ func New(t testing.TB, options laravel.Options, with ...laraveltest.Option) *lar
 		return nil
 	}
 	client := laraveltest.New(t, options, append(defaults, with...)...)
+	if file {
+		client.Command("migrate").AssertSuccessful()
+	}
 	return client.WithContext(func(ctx context.Context) context.Context {
 		return context.WithValue(ctx, http.ServerContextKey, &server)
 	})

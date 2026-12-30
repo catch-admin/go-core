@@ -15,7 +15,9 @@
 | Excel HTTP 响应、异步任务、数据库队列 Worker | `go test -race ./tests/exceltask` |
 | 开发命令、生成器和快照检查 | `go test ./tests/devtools` |
 
-集成测试用 `DATABASE_URL` 选择 PostgreSQL 或 MySQL。`RefreshDatabase` 创建独立测试库，账号需有建库权限。修改 SQL 或事务逻辑时，用两种驱动各跑一次。[测试应用](../tests/testapp/testapp.go)
+用 `APP_ENV=testing DATABASE_URL=sqlite::memory: go test ./...` 在本地运行 SQLite 测试。普通用例使用独立内存库。多连接或子进程需要共享数据时，用 `testapp.SharedDatabase` 启动临时文件库，测试结束后自动清理。SQLite 下 `b.JSON` 的实际列类型是 TEXT，动态资源表按文本读取它。
+
+使用 PostgreSQL 或 MySQL 时，`RefreshDatabase` 创建独立测试库，账号需有建库权限。修改 SQL 或事务逻辑时，用三种驱动各跑一次。[测试应用](../tests/testapp/testapp.go)
 
 ## 验证生成的插件
 

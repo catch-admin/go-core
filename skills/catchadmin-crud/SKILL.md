@@ -38,7 +38,7 @@ go run . catch:make:crud announcement Item --spec="$core_dir/docs/announcement.j
 1. 创建和编辑的字段及语义都相同时才共用表单，否则按动作定义类型。普通表单用 `r.Validate[T]()`，依赖当前记录 ID 时预填私有字段再用 `ValidateInto`。保留 `DeletedAt` 的 `json:"-"`。唯一性校验及接口契约变化查 `catchadmin-api`。
 2. 区分省略、零值和 `null`。生成的更新表单对可选字符串使用 `validation.Sometimes[*string]`。省略字段会保留原值，显式传 `null` 会写入空字符串。按 `catchadmin-frontend` 检查编辑时主动清空字段的请求体和保存后回显。
 3. 固定筛选用 `r.Query[T]()` 读取，分页结构嵌入 `api.PageParams`。`Page()` 将小于 1 的 `current` 设为 1，`size=0` 时取 20，负数原样保留。调用前校验 `size`，生成模板对负数和超过 100 的值返回 HTTP 422。自定义接口按实际限制校验。
-4. 用 `q.Scope(f.Apply)` 复用条件。字面包含搜索可用 `resource.Contains.LikePattern(keyword)`，动态排序和筛选用 `resource.Paginate` 及字段白名单。
+4. 用 `q.Scope(f.Apply)` 复用条件。字面包含搜索用 `q.WhereContains("name", keyword)`，直接传入原始关键词。多字段搜索用 `WhereGroup` 包住整组条件，后续字段通过 `OrWhereGroup` 内的 `WhereContains` 追加。动态排序和筛选用 `resource.Paginate` 及字段白名单。
 5. 在数据库分页前完成授权范围和筛选，排序末尾加唯一键。用 `api.Page(q.Paginate(db.Writer(r), f.Page()))` 返回。按需要预加载关联，避免逐行查询。
 6. 列表、选项和导出可共用基础查询，各自限定动作权限、字段投影和分页。选项使用独立路由，按实际动作声明权限。新增 XLSX 任务或修改影响已有导出的筛选时查 `catchadmin-excel`。
 

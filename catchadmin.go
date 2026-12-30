@@ -38,6 +38,9 @@ func ServiceProvider(entries ...plugin.Entry) laravel.Package {
 }
 
 func (p *provider) Register(reg *laravel.Registrar) error {
+	if err := installer.CheckInstalledSQLite(reg.Config()); err != nil {
+		return err
+	}
 	zone := reg.Env().String("APP_TIMEZONE", "Asia/Shanghai")
 	if zone == "Local" {
 		return fmt.Errorf("catchadmin: APP_TIMEZONE must be UTC or an IANA time zone, got %q", zone)
@@ -67,6 +70,9 @@ func (p *provider) Register(reg *laravel.Registrar) error {
 	reg.Commands(installer.New(state, reg.Env()))
 	if env := reg.Config().App.Env; env == config.Local || env == config.Testing {
 		reg.Commands(devtools.Commands(state, prefix, agentFiles)...)
+	}
+	if catalog.Has("admin") && installer.RegisterWeb(reg) {
+		return nil
 	}
 	registerPlugins(reg, catalog, state, prefix)
 	return nil

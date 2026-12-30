@@ -26,7 +26,7 @@ import (
 var errUnrelatedDatabase = errors.New("unrelated database")
 var errInvalidDatabase = errors.New("invalid database URL")
 
-func (cmd *Command) configureDatabase(ctx context.Context, c *console.Console, changes map[string]string) error {
+func (cmd *Command) configureDatabase(ctx context.Context, c *console.Console, root string, changes map[string]string) error {
 	database := config.From(ctx).Database
 	raw := cmp.Or(database.WriteURL, cmd.env.String("DATABASE_URL"))
 	fixed := cmd.externalDB || database.WriteURL != "" || database.Default != ""
@@ -42,7 +42,11 @@ func (cmd *Command) configureDatabase(ctx context.Context, c *console.Console, c
 				return err
 			}
 		}
-		cfg := db.Config{URL: raw, MaxConnections: 1, Password: database.Password, Init: database.Init}
+		if (strings.HasPrefix(raw, "sqlite:") || strings.HasPrefix(cmd.env.String("DATABASE_URL"), "sqlite:")) &&
+			(database.WriteURL != "" || len(database.ReadHosts) != 0 || database.Password != nil || database.Default != "") {
+			return databaseError(ctx, errInvalidDatabase)
+		}
+		cfg := db.Config{URL: raw, BasePath: root, MaxConnections: 1, Password: database.Password, Init: database.Init}
 		err := verifyDatabase(ctx, c, cfg)
 		if err == nil {
 			if ask && raw != cmd.env.String("DATABASE_URL") {
@@ -73,6 +77,16 @@ func (cmd *Command) configureDatabase(ctx context.Context, c *console.Console, c
 }
 
 func verifyDatabase(ctx context.Context, c *console.Console, cfg db.Config) error {
+	return probeDatabase(ctx, c, cfg, c.Input != nil || strings.HasPrefix(cfg.URL, "sqlite:"), checkDatabase)
+}
+
+func probeDatabase(ctx context.Context, c *console.Console, cfg db.Config, create bool, check func(context.Context) error) error {
+	if strings.HasPrefix(cfg.URL, "sqlite:") {
+		if err := probeSQLite(ctx, c, cfg, create, check); err != nil {
+			return databaseError(ctx, err)
+		}
+		return nil
+	}
 	u, err := url.Parse(cfg.URL)
 	if err != nil {
 		return databaseError(ctx, errors.Join(errInvalidDatabase, err))
@@ -90,10 +104,10 @@ func verifyDatabase(ctx context.Context, c *console.Console, cfg db.Config) erro
 	probe := func() error {
 		probeCtx, cancel := context.WithTimeout(conn.Context(ctx), 10*time.Second)
 		defer cancel()
-		return checkDatabase(probeCtx)
+		return check(probeCtx)
 	}
 	err = probe()
-	if db.FailureOf(err) == db.MissingDatabase && c.Input != nil {
+	if db.FailureOf(err) == db.MissingDatabase && create {
 		createCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		if err := db.CreateDatabase(createCtx, cfg, mysql.Driver, postgres.Driver); err != nil {
@@ -125,6 +139,8 @@ func databaseMessage(err error) string {
 		}
 	}
 	switch {
+	case errors.Is(err, errSQLiteFile):
+		return "core.install.sqlite_file"
 	case errors.Is(err, errInvalidDatabase):
 		return "core.install.db_invalid"
 	case errors.Is(err, errUnrelatedDatabase):

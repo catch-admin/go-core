@@ -184,7 +184,7 @@ func TestNewDependencyAppliesToAnAlreadyEnabledPlugin(t *testing.T) {
 }
 
 func TestPluginStateIsSharedAcrossConnections(t *testing.T) {
-	client := testapp.New(t, laravel.Options{Migrations: lifecycle.Migrations})
+	client := testapp.SharedDatabase(t, laravel.Options{Migrations: lifecycle.Migrations})
 	url := config.From(client.Context()).Database.URL
 	// Separate pools can commit outside RefreshDatabase's rollback-only transaction.
 	open := func() context.Context {
@@ -244,7 +244,7 @@ func TestInstallPluginSeesChangesMadeBySetup(t *testing.T) {
 }
 
 func TestInstallPluginScopesMigrationsAndRollsBackActivation(t *testing.T) {
-	client := testapp.New(t, laravel.Options{Migrations: lifecycle.Migrations})
+	client := testapp.SharedDatabase(t, laravel.Options{Migrations: lifecycle.Migrations})
 	conn, err := db.Open(db.Config{URL: config.From(client.Context()).Database.URL}, testapp.Drivers()...)
 	if err != nil {
 		t.Fatal(err)

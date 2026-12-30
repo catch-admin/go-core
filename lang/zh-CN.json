@@ -10,6 +10,8 @@
   "core.install.config_ready": "已生成应用配置",
   "core.install.create_failed": "创建数据库失败",
   "core.install.created_database": "已创建数据库 :target",
+  "core.install.sqlite_path": "SQLite 文件路径（相对于项目目录）",
+  "core.install.sqlite_file": "无法打开 SQLite 数据库，请检查文件、目录权限及未完成的写入。",
   "core.install.database_host": "数据库主机",
   "core.install.database_name": "数据库名称",
   "core.install.database_password": "数据库密码",

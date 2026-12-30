@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="setup-token" content="" />
+    <title>CatchAdmin Go · Setup</title>
+    <link rel="icon" href="/install/logo.png" />
+    <link rel="stylesheet" href="/install/style.css" />
+    <script type="module" src="/install/setup.js"></script>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="top">
+        <div class="brand">
+          <img src="/install/logo.png" width="42" height="42" alt="" />
+          CatchAdmin
+          <em>Go</em>
+        </div>
+        <header>
+          <a target="_blank" rel="noreferrer" href="https://go.catchadmin.com/docs/start/install/">
+            <i data-icon="book" aria-hidden="true"></i>
+            <span data-en="Documentation">安装文档</span>
+          </a>
+          <i class="sep"></i>
+          <button type="button" id="language">
+            <i data-icon="lang" aria-hidden="true"></i>
+            <span>English</span>
+          </button>
+          <button class="theme-switch" type="button"></button>
+        </header>
+      </div>
+      <main>
+        <nav>
+          <button type="button" class="step" disabled>
+            <b>1</b>
+            <span data-en="Application">应用配置</span>
+          </button>
+          <i class="bridge"></i>
+          <button type="button" class="step" disabled>
+            <b>2</b>
+            <span data-en="Database">数据库配置</span>
+          </button>
+          <i class="bridge"></i>
+          <button type="button" class="step" disabled>
+            <b>3</b>
+            <span data-en="Administrator">创建管理员</span>
+          </button>
+          <i class="bridge"></i>
+          <button type="button" class="step" disabled>
+            <b>4</b>
+            <span data-en="Complete">安装完成</span>
+          </button>
+        </nav>
+        <form class="workspace" method="post" autocomplete="off">
+          <fieldset disabled>
+            <div class="headline">
+              <div>
+                <div class="heading">
+                  <h1><span data-en="Application">应用配置</span></h1>
+                  <span class="tag" id="mode"></span>
+                </div>
+                <p class="intro">
+                  <span data-en="Set the app name and URL to save in .env.">
+                    设置应用名称和服务地址，配置将写入 .env 文件。
+                  </span>
+                </p>
+              </div>
+              <div class="thumb"></div>
+            </div>
+            <div class="fields">
+              <div id="remote" hidden>
+                <div class="field">
+                  <div class="caption">
+                    <label for="key"><span data-en="Remote setup key">远程安装密钥</span></label>
+                  </div>
+                  <div class="control">
+                    <i data-icon="key" aria-hidden="true"></i>
+                    <input id="key" value="" type="password" autocomplete="off" disabled required />
+                    <button type="button" class="eye" aria-controls="key">
+                      <i data-icon="eye" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <div class="caption">
+                  <label for="name"><span data-en="Application name">应用名称</span></label>
+                </div>
+                <div class="control">
+                  <i data-icon="app" aria-hidden="true"></i>
+                  <input id="name" name="name" value="CatchAdmin" required />
+                </div>
+              </div>
+              <div class="field">
+                <div class="caption">
+                  <label for="url"><span data-en="Backend URL">后端地址</span></label>
+                  <span
+                    class="info"
+                    tabindex="0"
+                    data-tip="填写 Go 服务的完整访问地址，包含协议和端口。"
+                    data-help="Enter the full URL of the Go server."
+                  >
+                    <i data-icon="help" aria-hidden="true"></i>
+                  </span>
+                </div>
+                <div class="control">
+                  <i data-icon="link" aria-hidden="true"></i>
+                  <input id="url" name="url" value="" type="url" required />
+                </div>
+              </div>
+              <div class="field">
+                <div class="caption">
+                  <label for="prefix"><span data-en="Admin API prefix">后台接口前缀</span></label>
+                  <span
+                    class="info"
+                    tabindex="0"
+                    data-tip="后台 API 的公共路径，默认为 /admin。"
+                    data-help="Base path for admin requests. Defaults to /admin."
+                  >
+                    <i data-icon="help" aria-hidden="true"></i>
+                  </span>
+                </div>
+                <div class="control">
+                  <i data-icon="slash" aria-hidden="true"></i>
+                  <input id="prefix" name="prefix" value="/admin" required />
+                </div>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset hidden disabled>
+            <div class="headline">
+              <div>
+                <div class="heading">
+                  <h1><span data-en="Database">数据库配置</span></h1>
+                </div>
+                <p class="intro">
+                  <span data-en="Use an empty database. Testing does not write data.">
+                    请使用空数据库。测试连接时不会写入数据。
+                  </span>
+                </p>
+              </div>
+              <div class="thumb"></div>
+            </div>
+            <div class="fields">
+              <div>
+                <div class="caption" id="db-type"><span data-en="Database engine">数据库类型</span></div>
+                <div class="drivers" role="radiogroup" aria-labelledby="db-type">
+                  <label class="driver">
+                    <input type="radio" name="driver" value="postgres" checked />
+                    <i data-icon="db" aria-hidden="true"></i>
+                    PostgreSQL
+                  </label>
+                  <label class="driver">
+                    <input type="radio" name="driver" value="mysql" />
+                    <i data-icon="db" aria-hidden="true"></i>
+                    MySQL
+                  </label>
+                  <label class="driver">
+                    <input type="radio" name="driver" value="sqlite" />
+                    <i data-icon="db" aria-hidden="true"></i>
+                    SQLite
+                  </label>
+                </div>
+              </div>
+              <div class="sqlite-note" id="sqlite-note" hidden>
+                <strong data-en="Local database file">本地数据库文件</strong>
+                <code>storage/database/catchadmin.sqlite</code>
+                <span data-en="Setup creates this file after confirmation. No database server is required.">
+                  确认安装后自动创建文件，无需单独安装数据库服务。
+                </span>
+              </div>
+              <div class="row host" data-network>
+                <div class="field">
+                  <div class="caption">
+                    <label for="host"><span data-en="Host">主机地址</span></label>
+                  </div>
+                  <div class="control">
+                    <i data-icon="server" aria-hidden="true"></i>
+                    <input id="host" name="host" value="127.0.0.1" required />
+                  </div>
+                </div>
+                <div class="field">
+                  <div class="caption">
+                    <label for="port"><span data-en="Port">端口</span></label>
+                  </div>
+                  <div class="control">
+                    <i data-icon="hash" aria-hidden="true"></i>
+                    <input id="port" name="port" value="5432" type="number" min="1" max="65535" required />
+                  </div>
+                </div>
+              </div>
+              <div class="field" data-network>
+                <div class="caption">
+                  <label for="database"><span data-en="Database name">数据库名称</span></label>
+                </div>
+                <div class="control">
+                  <i data-icon="db" aria-hidden="true"></i>
+                  <input id="database" name="database" value="catchadmin" required />
+                </div>
+              </div>
+              <div class="row credentials" data-network>
+                <div class="field">
+                  <div class="caption">
+                    <label for="user"><span data-en="Username">用户名</span></label>
+                  </div>
+                  <div class="control">
+                    <i data-icon="user" aria-hidden="true"></i>
+                    <input id="user" name="user" value="postgres" required />
+                  </div>
+                </div>
+                <div class="field">
+                  <div class="caption">
+                    <label for="password"><span data-en="Password">密码</span></label>
+                  </div>
+                  <div class="control">
+                    <i data-icon="lock" aria-hidden="true"></i>
+                    <input
+                      id="password"
+                      name="password"
+                      value=""
+                      type="password"
+                      autocomplete="new-password"
+                      placeholder="选填"
+                      data-placeholder="Optional"
+                    />
+                    <button type="button" class="eye" aria-controls="password">
+                      <i data-icon="eye" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="options" data-network>
+              <label class="option">
+                <span>
+                  <strong><span data-en="Create database if missing">自动创建数据库</span></strong>
+                  <small>
+                    <span data-en="Only if missing and the account has permission.">
+                      仅在数据库不存在且当前账号有建库权限时创建。
+                    </span>
+                  </small>
+                </span>
+                <input type="checkbox" role="switch" class="switch" name="create" />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset hidden disabled>
+            <div class="headline">
+              <div>
+                <div class="heading">
+                  <h1><span data-en="Administrator">创建管理员</span></h1>
+                </div>
+                <p class="intro">
+                  <span data-en="The first account will have full administrator access.">
+                    首个账号拥有超级管理员权限，请妥善保管登录凭据。
+                  </span>
+                </p>
+              </div>
+              <div class="thumb"></div>
+            </div>
+            <div class="fields">
+              <div class="field">
+                <div class="caption">
+                  <label for="username"><span data-en="Admin username">管理员账号</span></label>
+                </div>
+                <div class="control">
+                  <i data-icon="user" aria-hidden="true"></i>
+                  <input
+                    id="username"
+                    name="username"
+                    value="admin"
+                    autocomplete="username"
+                    maxlength="255"
+                    required
+                  />
+                </div>
+              </div>
+              <div class="field">
+                <div class="caption">
+                  <label for="adminPassword"><span data-en="Password">登录密码</span></label>
+                </div>
+                <div class="control">
+                  <i data-icon="lock" aria-hidden="true"></i>
+                  <input
+                    id="adminPassword"
+                    name="adminPassword"
+                    value=""
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder="至少 8 个字符，最多 72 字节"
+                    data-placeholder="8 characters minimum, 72 bytes maximum"
+                    required
+                  />
+                  <button type="button" class="eye" aria-controls="adminPassword">
+                    <i data-icon="eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="field">
+                <div class="caption">
+                  <label for="repeat"><span data-en="Repeat password">确认密码</span></label>
+                </div>
+                <div class="control">
+                  <i data-icon="lock" aria-hidden="true"></i>
+                  <input
+                    id="repeat"
+                    value=""
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder="再次输入登录密码"
+                    data-placeholder="Enter your password again"
+                    required
+                  />
+                  <button type="button" class="eye" aria-controls="repeat">
+                    <i data-icon="eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="summary">
+                <i data-icon="db" aria-hidden="true"></i>
+                <div>
+                  <small id="target"></small>
+                  <strong id="database-label"></strong>
+                </div>
+                <button type="button" id="edit"><span data-en="Edit">修改</span></button>
+              </div>
+            </div>
+            <div class="options">
+              <label class="option">
+                <span>
+                  <strong><span data-en="Confirm database initialization">确认初始化此数据库</span></strong>
+                  <small>
+                    <span data-en="Run migrations, enable plugins and create the administrator.">
+                      执行数据库迁移，启用插件并创建管理员。
+                    </span>
+                  </small>
+                </span>
+                <input type="checkbox" role="switch" class="switch" name="confirm" checked required />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset hidden disabled>
+            <div class="headline">
+              <div>
+                <div class="stamp" hidden><i data-icon="check" aria-hidden="true"></i></div>
+                <h1 id="stage"></h1>
+                <p class="intro" id="detail"></p>
+              </div>
+              <div class="thumb"></div>
+            </div>
+            <a id="login" class="primary" hidden>
+              <span data-en="Open login page">登录管理后台</span>
+              <i data-icon="right" aria-hidden="true"></i>
+            </a>
+            <div id="progress">
+              <div class="meter" role="status">
+                <strong></strong>
+                <span></span>
+              </div>
+              <progress max="5"></progress>
+            </div>
+            <button type="button" id="logToggle" class="logToggle" hidden aria-controls="log-panel">
+              <i data-icon="terminal" aria-hidden="true"></i>
+              <span></span>
+            </button>
+            <div class="term" id="log-panel">
+              <div class="th">
+                <i data-icon="terminal" aria-hidden="true"></i>
+                <span data-en="Installation log">安装日志</span>
+                <button type="button" id="copy">
+                  <i data-icon="copy" aria-hidden="true"></i>
+                  <span></span>
+                </button>
+              </div>
+              <pre class="lines" id="commands" role="log" tabindex="0"></pre>
+            </div>
+          </fieldset>
+          <p id="error" role="alert"></p>
+          <div class="actions">
+            <button type="button" class="back" id="back" hidden>
+              <i data-icon="left" aria-hidden="true"></i>
+              <span data-en="Back">上一步</span>
+            </button>
+            <button class="primary" id="next" type="submit" disabled>
+              <span></span>
+              <i data-icon="right" aria-hidden="true"></i>
+            </button>
+          </div>
+        </form>
+      </main>
+      <div class="visual"></div>
+    </div>
+  </body>
+</html>

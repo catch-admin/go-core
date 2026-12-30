@@ -46,7 +46,7 @@ func (cmd *Command) configure(ctx context.Context, c *console.Console, root stri
 	if fresh {
 		production = cmd.prod || env.String("APP_ENV") == "production"
 	}
-	if err := cmd.configureDatabase(ctx, c, changes); err != nil {
+	if err := cmd.configureDatabase(ctx, c, root, changes); err != nil {
 		return nil, err
 	}
 
@@ -121,6 +121,10 @@ func (cmd *Command) askApplication(ctx context.Context, c *console.Console, chan
 		}
 		changes[field.key] = value
 	}
+	return validateApplication(ctx, changes, production)
+}
+
+func validateApplication(ctx context.Context, changes map[string]string, production bool) error {
 	u, err := url.Parse(changes["APP_URL"])
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New(lang.Get(ctx, "core.install.invalid_url"))
@@ -141,7 +145,7 @@ func (cmd *Command) askApplication(ctx context.Context, c *console.Console, chan
 }
 
 func askDatabase(ctx context.Context, c *console.Console, current string) (string, error) {
-	choices := []string{"PostgreSQL", "MySQL"}
+	choices := []string{"PostgreSQL", "MySQL", "SQLite"}
 	fallback := "PostgreSQL"
 	if current != "" {
 		fallback = lang.Get(ctx, "core.install.reuse_database")
@@ -153,6 +157,17 @@ func askDatabase(ctx context.Context, c *console.Console, current string) (strin
 	}
 	if current != "" && driver == fallback {
 		return current, nil
+	}
+	if driver == "SQLite" {
+		path, err := c.Ask(ctx, lang.Get(ctx, "core.install.sqlite_path"), console.Default(sqliteFile))
+		if err != nil {
+			return "", err
+		}
+		path = filepath.ToSlash(path)
+		if !filepath.IsLocal(path) {
+			return "", databaseError(ctx, errInvalidDatabase)
+		}
+		return "sqlite:" + path, nil
 	}
 	scheme, port, user := "postgres", "5432", "postgres"
 	if driver == "MySQL" {

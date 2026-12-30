@@ -44,16 +44,16 @@ func checkFrontend(ctx context.Context, root string) error {
 	return nil
 }
 
-func installFrontend(ctx context.Context, c *console.Console, root, port string) error {
+func installFrontend(ctx context.Context, c *console.Console, root, port string, report func(string)) error {
 	progress := c.Spinner(lang.Get(ctx, "core.install.dependencies"))
 	args := []string{"ci"}
 	if _, err := os.Stat(filepath.Join(root, "node_modules")); !os.IsNotExist(err) {
 		// npm ci removes an existing node_modules directory before installation.
 		args = []string{"install", "--no-save"}
 	}
-	output, err := runPackageManager(ctx, root, "npm", args...)
+	output, err := runPackageManager(ctx, report, root, "npm", args...)
 	if err == nil {
-		output, err = runPackageManager(ctx, filepath.Join(root, "frontend"), "pnpm", "install", "--frozen-lockfile")
+		output, err = runPackageManager(ctx, report, filepath.Join(root, "frontend"), "pnpm", "install", "--frozen-lockfile")
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -68,18 +68,16 @@ func installFrontend(ctx context.Context, c *console.Console, root, port string)
 	}
 	progress.Finish(lang.Get(ctx, "core.install.dependencies_complete"))
 	if config.From(ctx).App.Env == config.Local {
-		c.Info(lang.Get(ctx, "core.install.url", "url", frontendLoginURL(ctx, root, port)))
+		settings, _ := readFrontend(filepath.Join(root, "frontend"), false)
+		c.Info(lang.Get(ctx, "core.install.url", "url", settings.loginURL(port)))
 	}
 	return nil
 }
 
-func frontendLoginURL(ctx context.Context, root, port string) string {
+func (settings frontendSettings) loginURL(port string) string {
 	path := "/auth/login"
-	settings, err := readFrontend(filepath.Join(root, "frontend"), config.From(ctx).App.Env == config.Production)
-	if err == nil {
-		if value, _ := settings.effectiveValue("VITE_ADMIN_LOGIN_PATH"); strings.TrimSpace(value) != "" {
-			path = "/" + strings.Trim(strings.TrimSpace(value), "/")
-		}
+	if value, _ := settings.effectiveValue("VITE_ADMIN_LOGIN_PATH"); strings.TrimSpace(value) != "" {
+		path = "/" + strings.Trim(strings.TrimSpace(value), "/")
 	}
 	return "http://localhost:" + port + "/#" + path
 }
@@ -240,10 +238,16 @@ func InstallPluginFrontend(ctx context.Context, root, id string, env []string) e
 	return nil
 }
 
-func runPackageManager(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+func runPackageManager(ctx context.Context, report func(string), dir, name string, args ...string) ([]byte, error) {
 	child := exec.CommandContext(ctx, name, args...)
 	child.Dir = dir
 	child.Env = frontendEnvironment(os.Environ())
+	if report != nil {
+		report("$ " + strings.Join(child.Args, " "))
+		out := &webOutput{report: report}
+		child.Stdout, child.Stderr = out, out
+		return nil, child.Run()
+	}
 	output, err := child.CombinedOutput()
 	if err != nil {
 		return output, fmt.Errorf("%s: %w", lang.Get(ctx, "core.install.command_failed", "command", strings.Join(child.Args, " ")), err)

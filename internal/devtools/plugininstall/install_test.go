@@ -161,9 +161,10 @@ import(
  "go.laravel.com/db"
  "go.laravel.com/db/mysql"
  "go.laravel.com/db/postgres"
+ "go.laravel.com/db/sqlite"
 )
 func main(){
- laravel.Run(laravel.Options{Drivers:[]db.Driver{mysql.Driver,postgres.Driver},Packages:[]laravel.Package{catchadmin.ServiceProvider(plugins.All()...)}})
+ laravel.Run(laravel.Options{Drivers:[]db.Driver{mysql.Driver,postgres.Driver,sqlite.Driver},Packages:[]laravel.Package{catchadmin.ServiceProvider(plugins.All()...)}})
 }`))
 	proxy := t.TempDir()
 	const mod = "module example.org/fixture\ngo 1.27\n"
@@ -276,7 +277,7 @@ func installContext(t *testing.T, ctx context.Context, installer *Installer) con
 }
 
 func TestInstallWithoutFrontendPackage(t *testing.T) {
-	app := testapp.New(t, laravel.Options{Migrations: lifecycle.Migrations})
+	app := testapp.SharedDatabase(t, laravel.Options{Migrations: lifecycle.Migrations})
 	root, installer := pluginHost(t)
 	ctx := installContext(t, app.Context(), installer)
 	client := mockGitHub(t, testArchive(t, map[string]string{
@@ -291,7 +292,7 @@ func TestInstallWithoutFrontendPackage(t *testing.T) {
 }
 
 func TestFrontendFailureBeforeActivation(t *testing.T) {
-	app := testapp.New(t, laravel.Options{Migrations: lifecycle.Migrations})
+	app := testapp.SharedDatabase(t, laravel.Options{Migrations: lifecycle.Migrations})
 	root, installer := pluginHost(t)
 	ctx := installContext(t, app.Context(), installer)
 	// The fixture has no frontend directory, so pnpm cannot start.
@@ -320,7 +321,7 @@ test ! -f fail
 `), 0755); err != nil {
 		t.Fatal(err)
 	}
-	app := testapp.New(t, laravel.Options{Migrations: lifecycle.Migrations})
+	app := testapp.SharedDatabase(t, laravel.Options{Migrations: lifecycle.Migrations})
 	root, installer := pluginHost(t)
 	ctx := installContext(t, app.Context(), installer)
 	writeFixture(t, root, "frontend/package.json", []byte("{}"))
